@@ -155,3 +155,26 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Python / Backend
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+backend/storage/
+.tools/
+
+# Rust / Tauri / Android
+frontend/src-tauri/target/
+frontend/src-tauri/gen/android/app/build/
+frontend/src-tauri/gen/android/build/
+frontend/src-tauri/gen/android/.gradle/
+frontend/src-tauri/gen/android/local.properties
+frontend/src-tauri/gen/android/keystore.properties
+frontend/src-tauri/gen/android/*.jks
+*.apk
+*.aab
+*.keystore
+*.jks
+keystore.properties
+

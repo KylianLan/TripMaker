@@ -1,0 +1,447 @@
+<script setup lang="ts">
+import { ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { AlertCircle, Plus, Repeat, ShieldAlert, Trash2 } from 'lucide-vue-next'
+import AppButton from '@/components/common/AppButton.vue'
+import AppModal from '@/components/common/AppModal.vue'
+import VehicleSelector from '@/components/common/VehicleSelector.vue'
+import PlaceAutocomplete from '@/components/trip/PlaceAutocomplete.vue'
+import AvoidZoneEditor from '@/components/trip/AvoidZoneEditor.vue'
+import GenerationProgress from '@/components/trip/GenerationProgress.vue'
+import { tripsApi } from '@/api/trips'
+import { useTripStream } from '@/composables/useTripStream'
+import { generateTripSchema } from '@/schemas/trip'
+import { useAuthStore } from '@/stores/auth'
+import { useSettingsStore } from '@/stores/settings'
+import type { AvoidZone, AvoidZoneInput, GeoPlace, TransportMode } from '@/types'
+import { extractApiError } from '@/utils/errors'
+import { AVOID_REASON_COLORS, AVOID_REASON_LABELS, formatDurationMinutes } from '@/utils/format'
+
+const router = useRouter()
+const auth = useAuthStore()
+const settings = useSettingsStore()
+const stream = useTripStream()
+
+const mode = ref<TransportMode>('car')
+const carCapacity = ref<number>(auth.user?.default_car_capacity ?? 5)
+const startPlace = ref<GeoPlace | null>(null)
+const endPlace = ref<GeoPlace | null>(null)
+const isLoop = ref(true)
+const maxDistanceKm = ref(90)
+const maxDurationMinutes = ref(210)
+const scheduledEndAt = ref('')
+const avoidZones = ref<AvoidZoneInput[]>([])
+
+const showZoneModal = ref(false)
+const submitting = ref(false)
+const formError = ref<string | null>(null)
+const activeJob = ref(false)
+
+watch([isLoop, startPlace], ([loop, start]) => {
+  if (loop) {
+    endPlace.value = start
+  }
+})
+
+function addZone(payload: AvoidZoneInput): void {
+  avoidZones.value.push(payload)
+  showZoneModal.value = false
+}
+
+function removeZone(index: number): void {
+  avoidZones.value.splice(index, 1)
+}
+
+async function handleGenerate(): Promise<void> {
+  formError.value = null
+  const finalEnd = isLoop.value ? startPlace.value : endPlace.value
+
+  const parsed = generateTripSchema.safeParse({
+    transport_mode: mode.value,
+    car_capacity: mode.value === 'car' ? carCapacity.value : undefined,
+    start: startPlace.value,
+    end: finalEnd,
+    max_distance_km: maxDistanceKm.value,
+    max_duration_minutes: maxDurationMinutes.value,
+    scheduled_end_at: scheduledEndAt.value ? new Date(scheduledEndAt.value).toISOString() : null,
+    avoid_zones: avoidZones.value,
+  })
+
+  if (!parsed.success) {
+    formError.value = parsed.error.issues[0]?.message ?? 'Veuillez compléter les champs requis.'
+    return
+  }
+
+  submitting.value = true
+  try {
+    const job = await tripsApi.generate(parsed.data)
+    activeJob.value = true
+    void stream.start(job.id, {
+      onCompleted: (tripId) => {
+        settings.notify('Votre itinéraire est prêt.', 'success')
+        void router.replace(`/trips/${tripId}`)
+      },
+      onFailed: (msg) => {
+        formError.value = msg
+      },
+    })
+  } catch (err) {
+    formError.value = extractApiError(err, 'Impossible de lancer la génération.').message
+  } finally {
+    submitting.value = false
+  }
+}
+
+function handleCancelStream(): void {
+  stream.stop()
+  activeJob.value = false
+}
+
+function handleRetry(): void {
+  stream.stop()
+  activeJob.value = false
+}
+
+const existingZonesForEditor = (): AvoidZone[] =>
+  avoidZones.value.map((z, idx) => ({
+    ...z,
+    id: -(idx + 1),
+    trip_id: 0,
+  }))
+</script>
+
+<template>
+  <div class="generator-page">
+    <GenerationProgress
+      v-if="activeJob"
+      :status="stream.status.value"
+      :progress="stream.progress.value"
+      :message="stream.message.value"
+      :error="stream.error.value"
+      :using-polling="stream.usingPolling.value"
+      @cancel="handleCancelStream"
+      @retry="handleRetry"
+    />
+
+    <form v-else class="gen-form" @submit.prevent="handleGenerate">
+      <div v-if="formError" class="banner banner-danger">
+        <AlertCircle :size="16" :stroke-width="1.5" />
+        <span>{{ formError }}</span>
+      </div>
+
+      <!-- Places -->
+      <section class="card form-section">
+        <div class="section-head">
+          <h2>Départ et arrivée</h2>
+          <label class="loop-toggle">
+            <input v-model="isLoop" type="checkbox" class="sr-only" />
+            <span class="loop-pill" :class="{ active: isLoop }">
+              <Repeat :size="13" :stroke-width="1.5" />
+              Boucle
+            </span>
+          </label>
+        </div>
+
+        <PlaceAutocomplete
+          id="gen-start"
+          v-model="startPlace"
+          label="Point de départ"
+          placeholder="Ex. Clermont-Ferrand"
+        />
+
+        <PlaceAutocomplete
+          v-if="!isLoop"
+          id="gen-end"
+          v-model="endPlace"
+          label="Point d’arrivée"
+          placeholder="Destination"
+        />
+      </section>
+
+      <!-- Vehicle & capacity -->
+      <section class="card form-section">
+        <h2>Mode de transport</h2>
+        <VehicleSelector
+          v-model="mode"
+          v-model:car-capacity="carCapacity"
+        />
+      </section>
+
+      <!-- Constraints -->
+      <section class="card form-section">
+        <h2>Contraintes du parcours</h2>
+
+        <div class="slider-field">
+          <div class="slider-head">
+            <label class="field-label" for="gen-distance">Distance maximale</label>
+            <span class="slider-value tabular">{{ maxDistanceKm }} km</span>
+          </div>
+          <input
+            id="gen-distance"
+            v-model.number="maxDistanceKm"
+            type="range"
+            min="15"
+            max="350"
+            step="5"
+          />
+          <div class="slider-bounds tabular">
+            <span>15 km</span>
+            <span>350 km</span>
+          </div>
+        </div>
+
+        <div class="slider-field">
+          <div class="slider-head">
+            <label class="field-label" for="gen-duration">Temps maximum</label>
+            <span class="slider-value tabular">{{ formatDurationMinutes(maxDurationMinutes) }}</span>
+          </div>
+          <input
+            id="gen-duration"
+            v-model.number="maxDurationMinutes"
+            type="range"
+            min="45"
+            max="600"
+            step="15"
+          />
+          <div class="slider-bounds tabular">
+            <span>45 min</span>
+            <span>10 h</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="gen-end-date">Fin prévue (optionnel)</label>
+          <input
+            id="gen-end-date"
+            v-model="scheduledEndAt"
+            type="datetime-local"
+            class="input tabular"
+          />
+          <span class="field-hint">
+            Passée cette date, le voyage est automatiquement archivé dans vos souvenirs (+1 mois).
+          </span>
+        </div>
+      </section>
+
+      <!-- Avoid zones -->
+      <section class="card form-section">
+        <div class="section-head">
+          <div>
+            <h2>Zones à éviter</h2>
+            <p class="section-sub">Optionnel — travaux, cols fermés ou zones dangereuses.</p>
+          </div>
+          <AppButton variant="secondary" size="sm" @click="showZoneModal = true">
+            <Plus :size="15" :stroke-width="1.5" />
+            Tracer
+          </AppButton>
+        </div>
+
+        <ul v-if="avoidZones.length > 0" class="zones-list">
+          <li v-for="(zone, idx) in avoidZones" :key="idx" class="zone-row">
+            <span class="zone-dot" :style="{ background: AVOID_REASON_COLORS[zone.reason_category] }" />
+            <div class="zone-text">
+              <span class="zone-label">
+                {{ zone.label || AVOID_REASON_LABELS[zone.reason_category] }}
+              </span>
+              <span class="zone-meta">
+                {{ AVOID_REASON_LABELS[zone.reason_category] }}
+                <template v-if="zone.reason_details"> · {{ zone.reason_details }}</template>
+              </span>
+            </div>
+            <button
+              type="button"
+              class="zone-del"
+              aria-label="Retirer la zone"
+              @click="removeZone(idx)"
+            >
+              <Trash2 :size="15" :stroke-width="1.5" />
+            </button>
+          </li>
+        </ul>
+        <p v-else class="empty-zones">
+          <ShieldAlert :size="15" :stroke-width="1.5" />
+          Aucune zone exclue pour ce trajet.
+        </p>
+      </section>
+
+      <AppButton
+        type="submit"
+        variant="primary"
+        size="lg"
+        block
+        :loading="submitting"
+      >
+        Générer le roadtrip
+      </AppButton>
+    </form>
+
+    <AppModal
+      :open="showZoneModal"
+      title="Tracer une zone à éviter"
+      width="560px"
+      @close="showZoneModal = false"
+    >
+      <AvoidZoneEditor
+        :existing-zones="existingZonesForEditor()"
+        submit-label="Ajouter la zone"
+        @save="addZone"
+        @cancel="showZoneModal = false"
+      />
+    </AppModal>
+  </div>
+</template>
+
+<style scoped>
+.generator-page {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.gen-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.form-section {
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (min-width: 640px) {
+  .form-section {
+    padding: 20px;
+  }
+}
+
+.section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.section-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.loop-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: var(--radius-chip);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.loop-pill.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.slider-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.slider-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.slider-value {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.slider-bounds {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.zones-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.zone-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+}
+
+.zone-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.zone-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.zone-label {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.zone-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.zone-del {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-chip);
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.zone-del:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.empty-zones {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+</style>

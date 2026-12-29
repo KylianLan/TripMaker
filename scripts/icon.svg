@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" rx="224" fill="#1f5c43"/>
+  <!-- subtle inner topographic contour lines -->
+  <path d="M120 760 C260 660, 420 820, 620 680 C760 580, 860 640, 960 560" fill="none" stroke="#fdfbf7" stroke-opacity="0.10" stroke-width="18"/>
+  <path d="M80 280 C220 200, 380 340, 560 220 C720 120, 840 200, 960 140" fill="none" stroke="#fdfbf7" stroke-opacity="0.10" stroke-width="18"/>
+  <!-- winding road / route path -->
+  <path d="M276 748 C276 588, 540 604, 520 468 C504 358, 680 340, 728 286" fill="none" stroke="#fdfbf7" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- start point circle -->
+  <circle cx="276" cy="748" r="68" fill="#f7f4ee"/>
+  <circle cx="276" cy="748" r="28" fill="#1f5c43"/>
+  <!-- destination pin -->
+  <path d="M728 164 C660 164, 608 216, 608 282 C608 364, 728 456, 728 456 C728 456, 848 364, 848 282 C848 216, 796 164, 728 164 Z" fill="#f7f4ee"/>
+  <circle cx="728" cy="280" r="44" fill="#1f5c43"/>
+</svg>

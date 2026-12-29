@@ -1,0 +1,346 @@
+from __future__ import annotations
+
+import json
+import logging
+from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+import app.core.database as db_module
+from app.core.security import ensure_utc, utc_now
+from app.models.generation_job import TripGenerationJob
+from app.models.poi import POI
+from app.models.trip import Trip
+from app.models.trip_avoid_zone import TripAvoidZone
+from app.models.trip_stop import TripStop
+from app.models.user import User
+from app.services.geo_utils import (
+    compute_search_area,
+    haversine_meters,
+    normalize_and_validate_polygon,
+    resolve_max_passengers,
+)
+from app.services.ollama_service import select_trip_stops
+from app.services.overpass_service import fetch_candidate_pois
+from app.services.valhalla_service import ValhallaError, ValhallaRouteResult, compute_route
+from app.services.wikipedia_service import enrich_pois_parallel
+
+logger = logging.getLogger(__name__)
+
+PROGRESS_MAP: dict[str, int] = {
+    "queued": 5,
+    "fetching_pois": 25,
+    "llm_selecting": 55,
+    "routing": 85,
+    "completed": 100,
+    "failed": 100,
+}
+
+STATUS_MESSAGES: dict[str, str] = {
+    "queued": "Demande en file d'attente...",
+    "fetching_pois": "Collecte des points d'intérêt hors zones évitées...",
+    "llm_selecting": "Sélection de l'itinéraire par l'IA locale...",
+    "routing": "Calcul du tracé Valhalla et génération des liens GPS...",
+    "completed": "Voyage généré avec succès !",
+    "failed": "La génération du voyage a échoué.",
+}
+
+
+async def _set_job_status(
+    db: AsyncSession,
+    job: TripGenerationJob,
+    status: str,
+    *,
+    trip_id: int | None = None,
+    error_message: str | None = None,
+) -> None:
+    job.status = status
+    if status == "fetching_pois" and job.started_at is None:
+        job.started_at = utc_now()
+    if trip_id is not None:
+        job.trip_id = trip_id
+    if error_message is not None:
+        job.error_message = error_message
+    if status in ("completed", "failed"):
+        job.completed_at = utc_now()
+    await db.commit()
+
+
+def _most_excentric_index(
+    start: tuple[float, float],
+    stops: list[dict[str, Any]],
+    end: tuple[float, float],
+) -> int:
+    """Return index of stop whose removal saves the most haversine detour distance."""
+    best_idx = 0
+    best_saving = -1.0
+    for i in range(len(stops)):
+        prev_pt = start if i == 0 else (float(stops[i - 1]["latitude"]), float(stops[i - 1]["longitude"]))
+        cur_pt = (float(stops[i]["latitude"]), float(stops[i]["longitude"]))
+        next_pt = end if i == len(stops) - 1 else (float(stops[i + 1]["latitude"]), float(stops[i + 1]["longitude"]))
+        detour = (
+            haversine_meters(prev_pt[0], prev_pt[1], cur_pt[0], cur_pt[1])
+            + haversine_meters(cur_pt[0], cur_pt[1], next_pt[0], next_pt[1])
+            - haversine_meters(prev_pt[0], prev_pt[1], next_pt[0], next_pt[1])
+        )
+        if detour > best_saving:
+            best_saving = detour
+            best_idx = i
+    return best_idx
+
+
+async def reroute_trip_in_db(
+    db: AsyncSession,
+    trip: Trip,
+    *,
+    commit: bool = True,
+) -> ValhallaRouteResult:
+    """Recompute Valhalla route for an existing trip's stops and avoid zones, updating DB fields."""
+    stops = sorted(trip.stops, key=lambda s: s.position)
+    waypoints: list[tuple[float, float]] = [(float(trip.start_lat), float(trip.start_lng))]
+    for stop in stops:
+        waypoints.append((float(stop.latitude), float(stop.longitude)))
+    waypoints.append((float(trip.end_lat), float(trip.end_lng)))
+
+    avoid_polygons = [z.polygon_geojson for z in trip.avoid_zones]
+    route = await compute_route(waypoints, trip.transport_mode, avoid_polygons)
+
+    trip.total_distance_meters = route.total_distance_meters
+    trip.total_duration_seconds = route.total_duration_seconds
+    trip.bbox_json = route.bbox
+    trip.route_geojson = json.dumps(route.route_geojson)
+    trip.valhalla_response = json.dumps(route.raw_response)
+    trip.updated_at = utc_now()
+
+    for idx, stop in enumerate(stops):
+        stop.distance_from_prev_meters = route.leg_distances_meters[idx] if idx < len(route.leg_distances_meters) else 0
+        stop.duration_from_prev_seconds = route.leg_durations_seconds[idx] if idx < len(route.leg_durations_seconds) else 0
+
+    if commit:
+        await db.commit()
+    return route
+
+
+async def run_trip_generation(job_id: str) -> None:
+    """Background 5-step hybrid trip generation pipeline."""
+    async with db_module.SessionLocal() as db:
+        job = (await db.execute(select(TripGenerationJob).where(TripGenerationJob.id == job_id))).scalar_one_or_none()
+        if job is None:
+            logger.error("TripGenerationJob %s not found", job_id)
+            return
+
+        payload = job.request_payload or {}
+        try:
+            user = (await db.execute(select(User).where(User.id == job.user_id))).scalar_one()
+
+            transport_mode: str = payload["transport_mode"]
+            car_capacity = payload.get("car_capacity") or user.default_car_capacity
+            max_passengers = resolve_max_passengers(transport_mode, int(car_capacity))
+
+            start_info = payload["start"]
+            end_info = payload["end"]
+            start_lat = float(start_info["latitude"])
+            start_lng = float(start_info["longitude"])
+            end_lat = float(end_info["latitude"])
+            end_lng = float(end_info["longitude"])
+            max_distance_km = float(payload["max_distance_km"])
+            max_duration_minutes = int(payload["max_duration_minutes"])
+            max_distance_meters = int(round(max_distance_km * 1000.0))
+            max_duration_seconds = max_duration_minutes * 60
+
+            departure_raw = payload.get("departure_at")
+            if isinstance(departure_raw, str) and departure_raw:
+                departure_at = ensure_utc(datetime.fromisoformat(departure_raw.replace("Z", "+00:00"))) or utc_now()
+            else:
+                departure_at = utc_now()
+
+            raw_zones = payload.get("avoid_zones") or []
+            normalized_zones: list[dict[str, Any]] = []
+            for z in raw_zones:
+                norm_poly = normalize_and_validate_polygon(z["polygon_geojson"])
+                normalized_zones.append(
+                    {
+                        "label": z.get("label"),
+                        "reason_category": z.get("reason_category") or "other",
+                        "reason_details": z.get("reason_details"),
+                        "polygon_geojson": norm_poly,
+                    }
+                )
+            avoid_polygons = [z["polygon_geojson"] for z in normalized_zones]
+
+            # Step 1 & 2: Compute search area + fetch POIs (Overpass + cache + shapely filter)
+            await _set_job_status(db, job, "fetching_pois")
+            area = compute_search_area(
+                start_lat, start_lng, end_lat, end_lng, max_distance_km, max_duration_minutes, transport_mode
+            )
+            poi_models = await fetch_candidate_pois(
+                db=db,
+                area=area,
+                transport_mode=transport_mode,
+                avoid_polygons=avoid_polygons,
+                max_candidates=30,
+            )
+            if not poi_models:
+                raise ValueError(
+                    "Aucun point d'intérêt trouvé dans la zone sélectionnée. "
+                    "Essayez d'augmenter la distance maximale ou de réduire les zones à éviter."
+                )
+
+            candidates = [
+                {
+                    "id": p.id,
+                    "name": p.name,
+                    "category": p.category,
+                    "latitude": float(p.latitude),
+                    "longitude": float(p.longitude),
+                    "osm_tags": p.osm_tags,
+                    "short_description": p.short_description,
+                    "wikipedia_url": p.wikipedia_url,
+                    "image_url": p.image_url,
+                }
+                for p in poi_models
+            ]
+
+            # Step 3: Local LLM selection (protected by gpu_semaphore, heuristic fallback)
+            await _set_job_status(db, job, "llm_selecting")
+            selection = await select_trip_stops(
+                candidates=candidates,
+                start=(start_lat, start_lng),
+                end=(end_lat, end_lng),
+                start_label=start_info["label"],
+                end_label=end_info["label"],
+                transport_mode=transport_mode,
+                max_distance_km=max_distance_km,
+                max_duration_minutes=max_duration_minutes,
+            )
+
+            by_id = {int(c["id"]): c for c in candidates}
+            selected_stops: list[dict[str, Any]] = []
+            for choice in selection.stops:
+                poi_dict = dict(by_id[choice.poi_id])
+                poi_dict["ai_story"] = choice.ai_story
+                poi_dict["suggested_duration_minutes"] = choice.suggested_duration_minutes
+                selected_stops.append(poi_dict)
+
+            # Step 4: Parallel Wikipedia/Wikimedia enrichment
+            await enrich_pois_parallel(selected_stops)
+
+            # Persist enrichment metadata back to POI cache table
+            for stop_d in selected_stops:
+                poi_row = (await db.execute(select(POI).where(POI.id == stop_d["id"]))).scalar_one_or_none()
+                if poi_row is not None:
+                    if stop_d.get("short_description") and not poi_row.short_description:
+                        poi_row.short_description = stop_d["short_description"]
+                    if stop_d.get("wikipedia_url") and not poi_row.wikipedia_url:
+                        poi_row.wikipedia_url = stop_d["wikipedia_url"]
+                    if stop_d.get("image_url") and not poi_row.image_url:
+                        poi_row.image_url = stop_d["image_url"]
+
+            # Step 5: Valhalla routing + constraint reduction pass
+            await _set_job_status(db, job, "routing")
+            start_pt = (start_lat, start_lng)
+            end_pt = (end_lat, end_lng)
+
+            route: ValhallaRouteResult | None = None
+            while True:
+                waypoints = [start_pt] + [(float(s["latitude"]), float(s["longitude"])) for s in selected_stops] + [end_pt]
+                route = await compute_route(waypoints, transport_mode, avoid_polygons)
+                total_stop_seconds = sum(int(s["suggested_duration_minutes"]) * 60 for s in selected_stops)
+                over_dist = route.total_distance_meters > max_distance_meters
+                over_dur = (route.total_duration_seconds + total_stop_seconds) > max_duration_seconds
+                if (over_dist or over_dur) and len(selected_stops) > 1:
+                    drop_idx = _most_excentric_index(start_pt, selected_stops, end_pt)
+                    logger.info(
+                        "Dropping most excentric stop '%s' to meet bounds (dist=%dm/%dm, dur=%ds/%ds)",
+                        selected_stops[drop_idx]["name"],
+                        route.total_distance_meters,
+                        max_distance_meters,
+                        route.total_duration_seconds + total_stop_seconds,
+                        max_duration_seconds,
+                    )
+                    selected_stops.pop(drop_idx)
+                    continue
+                break
+
+            assert route is not None
+            total_stop_seconds = sum(int(s["suggested_duration_minutes"]) * 60 for s in selected_stops)
+            scheduled_end_at = departure_at + timedelta(seconds=route.total_duration_seconds + total_stop_seconds)
+
+            trip = Trip(
+                creator_id=user.id,
+                title=selection.title,
+                summary=selection.summary,
+                transport_mode=transport_mode,
+                max_passengers=max_passengers,
+                start_label=start_info["label"],
+                start_lat=Decimal(f"{start_lat:.7f}"),
+                start_lng=Decimal(f"{start_lng:.7f}"),
+                end_label=end_info["label"],
+                end_lat=Decimal(f"{end_lat:.7f}"),
+                end_lng=Decimal(f"{end_lng:.7f}"),
+                max_distance_meters=max_distance_meters,
+                max_duration_seconds=max_duration_seconds,
+                total_distance_meters=route.total_distance_meters,
+                total_duration_seconds=route.total_duration_seconds,
+                bbox_json=route.bbox,
+                route_geojson=json.dumps(route.route_geojson),
+                valhalla_response=json.dumps(route.raw_response),
+                status="planned",
+                scheduled_end_at=scheduled_end_at,
+                llm_model_used=selection.model_used,
+            )
+            db.add(trip)
+            await db.flush()
+
+            for pos, stop_d in enumerate(selected_stops, start=1):
+                leg_idx = pos - 1
+                db.add(
+                    TripStop(
+                        trip_id=trip.id,
+                        poi_id=int(stop_d["id"]),
+                        position=pos,
+                        name=stop_d["name"],
+                        category=stop_d["category"],
+                        latitude=Decimal(f"{float(stop_d['latitude']):.7f}"),
+                        longitude=Decimal(f"{float(stop_d['longitude']):.7f}"),
+                        ai_story=stop_d.get("ai_story"),
+                        suggested_duration_minutes=int(stop_d.get("suggested_duration_minutes", 30)),
+                        distance_from_prev_meters=(
+                            route.leg_distances_meters[leg_idx] if leg_idx < len(route.leg_distances_meters) else 0
+                        ),
+                        duration_from_prev_seconds=(
+                            route.leg_durations_seconds[leg_idx] if leg_idx < len(route.leg_durations_seconds) else 0
+                        ),
+                        image_url=stop_d.get("image_url"),
+                        wikipedia_url=stop_d.get("wikipedia_url"),
+                    )
+                )
+
+            for z in normalized_zones:
+                db.add(
+                    TripAvoidZone(
+                        trip_id=trip.id,
+                        created_by=user.id,
+                        label=z.get("label"),
+                        reason_category=z["reason_category"],
+                        reason_details=z.get("reason_details"),
+                        polygon_geojson=z["polygon_geojson"],
+                    )
+                )
+
+            await _set_job_status(db, job, "completed", trip_id=trip.id)
+        except ValhallaError as exc:
+            logger.warning("Trip generation job %s failed (Valhalla): %s", job_id, exc.message)
+            await db.rollback()
+            job = (await db.execute(select(TripGenerationJob).where(TripGenerationJob.id == job_id))).scalar_one_or_none()
+            if job:
+                await _set_job_status(db, job, "failed", error_message=exc.message)
+        except Exception as exc:
+            logger.exception("Trip generation job %s failed", job_id)
+            await db.rollback()
+            job = (await db.execute(select(TripGenerationJob).where(TripGenerationJob.id == job_id))).scalar_one_or_none()
+            if job:
+                await _set_job_status(db, job, "failed", error_message=str(exc) or "Erreur interne lors de la génération.")
