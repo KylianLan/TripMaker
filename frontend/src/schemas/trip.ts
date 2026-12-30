@@ -29,7 +29,9 @@ export const generateTripSchema = z.object({
   max_duration_minutes: z.coerce
     .number()
     .min(15, 'Minimum 15 min.')
-    .max(1440, 'Maximum 24 h.'),
+    .max(1440, 'Maximum 24 h.')
+    .nullable()
+    .optional(),
   scheduled_end_at: z.string().optional().nullable(),
   avoid_zones: z.array(avoidZoneSchema).optional(),
   themes: z.array(tripThemeSchema).max(4, 'Maximum 4 thèmes.').optional(),

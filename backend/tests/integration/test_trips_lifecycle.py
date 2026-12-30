@@ -589,3 +589,42 @@ async def test_user_llm_settings_and_custom_stops(test_env):
     assert r_clear.json()["has_llm_api_key"] is False
     assert r_clear.json()["llm_api_key_hint"] is None
 
+
+async def test_trip_without_max_duration(test_env):
+    client = test_env["client"]
+    outbox = test_env["outbox"]
+    alice = await register_verify_login(client, outbox, "Alice", "alice-nodur@example.com")
+    await _seed_pois()
+
+    with (
+        patch("app.services.overpass_service._query_overpass_mirrors", new=AsyncMock(return_value=[])),
+        patch("app.services.wikipedia_service.enrich_pois_parallel", new=AsyncMock(side_effect=lambda p: p)),
+        patch("app.services.ollama_service._call_ollama_chat", new=AsyncMock(side_effect=RuntimeError("offline"))),
+        patch("app.services.trip_generator.compute_route", new=AsyncMock(side_effect=make_fake_route)),
+    ):
+        r_gen = await client.post(
+            "/api/v1/trips/generate",
+            headers=alice["headers"],
+            json={
+                "transport_mode": "car",
+                "start": {"label": "Clermont-Ferrand", "latitude": 45.777222, "longitude": 3.087025},
+                "end": {"label": "Clermont-Ferrand", "latitude": 45.777222, "longitude": 3.087025},
+                "max_distance_km": 120,
+                "max_duration_minutes": None,
+            },
+        )
+        assert r_gen.status_code == 202, r_gen.text
+        job_id = r_gen.json()["job_id"]
+        trip_id = None
+        for _ in range(50):
+            rs = await client.get(f"/api/v1/trips/generate/{job_id}", headers=alice["headers"])
+            if rs.json()["status"] == "completed":
+                trip_id = rs.json()["trip_id"]
+                break
+            await asyncio.sleep(0.05)
+        assert trip_id is not None
+
+    r_detail = await client.get(f"/api/v1/trips/{trip_id}", headers=alice["headers"])
+    assert r_detail.status_code == 200
+    assert r_detail.json()["data"]["max_duration_seconds"] is None
+

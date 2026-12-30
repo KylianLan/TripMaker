@@ -17,7 +17,6 @@ import {
 } from 'lucide-vue-next'
 import AppButton from '@/components/common/AppButton.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import TripCard from '@/components/trip/TripCard.vue'
 import { useOfflineSync } from '@/composables/useOfflineSync'
 import { useOfflineStore } from '@/stores/offline'
@@ -381,7 +380,10 @@ onUnmounted(() => {
             </h3>
             <p class="job-meta tabular">
               <span v-if="isLoopJob(job)">Boucle · </span>
-              {{ Math.round(job.max_distance_km) }} km · {{ formatDurationMinutes(job.max_duration_minutes) }}
+              {{ Math.round(job.max_distance_km) }} km
+              <template v-if="job.max_duration_minutes != null">
+                · {{ formatDurationMinutes(job.max_duration_minutes) }}
+              </template>
             </p>
           </div>
 
@@ -508,35 +510,52 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <LoadingSpinner v-if="tripsStore.loading && displayedTrips.length === 0 && tripsStore.generationJobs.length === 0" />
+      <Transition name="skeleton-handoff" mode="out-in">
+        <div
+          v-if="tripsStore.loading && displayedTrips.length === 0 && tripsStore.generationJobs.length === 0"
+          key="trips-skel"
+          class="trips-skeleton-grid"
+          aria-hidden="true"
+        >
+          <div v-for="i in 2" :key="i" class="card skel-trip-card">
+            <div class="tm-skeleton skel-trip-cover" />
+            <div class="skel-trip-body">
+              <div class="tm-skeleton skel-trip-chip" />
+              <div class="tm-skeleton skel-trip-title" />
+              <div class="tm-skeleton skel-trip-sub" />
+            </div>
+          </div>
+        </div>
 
-      <EmptyState
-        v-else-if="displayedTrips.length === 0 && tripsStore.generationJobs.length === 0"
-        title="Aucun voyage en cours"
-        :description="
-          tripsStore.isOfflineMode
-            ? 'Téléchargez un voyage en ligne pour y accéder sans réseau.'
-            : 'Créez un mini roadtrip adapté à votre voiture, moto ou vélo.'
-        "
-      >
-        <template #icon>
-          <Compass :size="20" :stroke-width="1.5" />
-        </template>
-        <template v-if="!tripsStore.isOfflineMode" #action>
-          <RouterLink to="/generate" class="btn-link">
-            <AppButton variant="primary">Générer un voyage</AppButton>
-          </RouterLink>
-        </template>
-      </EmptyState>
+        <EmptyState
+          v-else-if="displayedTrips.length === 0 && tripsStore.generationJobs.length === 0"
+          key="trips-empty"
+          title="Aucun voyage en cours"
+          :description="
+            tripsStore.isOfflineMode
+              ? 'Téléchargez un voyage en ligne pour y accéder sans réseau.'
+              : 'Créez un roadtrip adapté à votre voiture, moto ou vélo.'
+          "
+        >
+          <template #icon>
+            <Compass :size="20" :stroke-width="1.5" />
+          </template>
+          <template v-if="!tripsStore.isOfflineMode" #action>
+            <RouterLink to="/generate" class="btn-link">
+              <AppButton variant="primary">Générer un voyage</AppButton>
+            </RouterLink>
+          </template>
+        </EmptyState>
 
-      <div v-else-if="displayedTrips.length > 0" class="trips-grid">
-        <TripCard
-          v-for="trip in displayedTrips"
-          :key="trip.id"
-          :trip="trip"
-          :offline="offlineStore.isCached(trip.id)"
-        />
-      </div>
+        <div v-else-if="displayedTrips.length > 0" key="trips-grid" class="trips-grid">
+          <TripCard
+            v-for="trip in displayedTrips"
+            :key="trip.id"
+            :trip="trip"
+            :offline="offlineStore.isCached(trip.id)"
+          />
+        </div>
+      </Transition>
     </section>
   </div>
 </template>
@@ -829,6 +848,46 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: 1fr;
   gap: 14px;
+}
+
+.trips-skeleton-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+.skel-trip-card {
+  overflow: hidden;
+}
+
+.skel-trip-cover {
+  height: 128px;
+  border-radius: 0;
+}
+
+.skel-trip-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skel-trip-chip {
+  width: 72px;
+  height: 22px;
+  border-radius: var(--radius-chip);
+}
+
+.skel-trip-title {
+  width: 74%;
+  height: 18px;
+  border-radius: var(--radius-chip);
+}
+
+.skel-trip-sub {
+  width: 52%;
+  height: 14px;
+  border-radius: var(--radius-chip);
 }
 
 @media (min-width: 640px) {

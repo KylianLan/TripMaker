@@ -54,7 +54,7 @@ class Trip(Base):
     end_lat: Mapped[Decimal] = mapped_column(Numeric(10, 7), nullable=False)
     end_lng: Mapped[Decimal] = mapped_column(Numeric(10, 7), nullable=False)
     max_distance_meters: Mapped[int] = mapped_column(IntUnsigned, nullable=False)
-    max_duration_seconds: Mapped[int] = mapped_column(IntUnsigned, nullable=False)
+    max_duration_seconds: Mapped[int | None] = mapped_column(IntUnsigned, nullable=True, default=None)
     total_distance_meters: Mapped[int] = mapped_column(IntUnsigned, nullable=False, default=0, server_default="0")
     total_duration_seconds: Mapped[int] = mapped_column(IntUnsigned, nullable=False, default=0, server_default="0")
     bbox_json: Mapped[list[float] | None] = mapped_column(JSON, nullable=True, default=None)

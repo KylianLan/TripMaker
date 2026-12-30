@@ -154,7 +154,7 @@ CREATE TABLE `trips` (
   `end_lat`                DECIMAL(10, 7)                                     NOT NULL,
   `end_lng`                DECIMAL(10, 7)                                     NOT NULL,
   `max_distance_meters`    INT UNSIGNED                                       NOT NULL COMMENT 'Distance maximale demandee (#1)',
-  `max_duration_seconds`   INT UNSIGNED                                       NOT NULL COMMENT 'Temps maximum demande (#1)',
+  `max_duration_seconds`   INT UNSIGNED                                       NULL DEFAULT NULL COMMENT 'Temps maximum demande (optionnel) (#1)',
   `total_distance_meters`  INT UNSIGNED                                       NOT NULL DEFAULT 0,
   `total_duration_seconds` INT UNSIGNED                                       NOT NULL DEFAULT 0,
   `bbox_json`              JSON                                               NULL DEFAULT NULL COMMENT '[min_lng, min_lat, max_lng, max_lat]',

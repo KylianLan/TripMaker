@@ -16,7 +16,7 @@ import {
 } from 'lucide-vue-next'
 import AppButton from '@/components/common/AppButton.vue'
 import AppModal from '@/components/common/AppModal.vue'
-import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import TripDetailSkeleton from '@/components/trip/TripDetailSkeleton.vue'
 import VehicleSelector from '@/components/common/VehicleSelector.vue'
 import TripMap from '@/components/map/TripMap.vue'
 import StopRoadbook from '@/components/trip/StopRoadbook.vue'
@@ -290,9 +290,10 @@ onMounted(() => {
 
 <template>
   <div class="detail-page">
-    <LoadingSpinner v-if="tripsStore.detailLoading && !trip" />
+    <Transition name="skeleton-handoff" mode="out-in">
+      <TripDetailSkeleton v-if="tripsStore.detailLoading && !trip" key="skeleton" />
 
-    <template v-else-if="trip">
+      <div v-else-if="trip" key="content" class="detail-content">
       <div v-if="loadedOffline" class="banner banner-warning">
         <WifiOff :size="16" :stroke-width="1.5" />
         <span>Affichage depuis la copie hors-ligne enregistrée sur cet appareil.</span>
@@ -521,7 +522,7 @@ onMounted(() => {
           <div v-if="editMode !== 'bike'" class="route-prefs-row">
             <button
               type="button"
-              class="pref-chip"
+              class="pref-chip toggle-squash"
               :class="{ active: editAvoidHighways }"
               :aria-pressed="editAvoidHighways"
               @click="editAvoidHighways = !editAvoidHighways"
@@ -530,7 +531,7 @@ onMounted(() => {
             </button>
             <button
               type="button"
-              class="pref-chip"
+              class="pref-chip toggle-squash"
               :class="{ active: editAvoidTolls }"
               :aria-pressed="editAvoidTolls"
               @click="editAvoidTolls = !editAvoidTolls"
@@ -583,12 +584,19 @@ onMounted(() => {
           </AppButton>
         </template>
       </AppModal>
-    </template>
+      </div>
+    </Transition>
   </div>
 </template>
 
 <style scoped>
 .detail-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.detail-content {
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -670,11 +678,7 @@ onMounted(() => {
     color var(--t-fast) var(--ease),
     background-color var(--t-fast) var(--ease),
     border-color var(--t-fast) var(--ease),
-    transform var(--t-fast) var(--ease);
-}
-
-.pref-chip:active {
-  transform: scale(0.97);
+    transform 200ms var(--ease-spring);
 }
 
 @media (hover: hover) and (pointer: fine) {

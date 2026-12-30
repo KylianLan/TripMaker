@@ -5,9 +5,11 @@ import {
   AlertCircle,
   Ban,
   Building2,
+  Check,
   Droplets,
   Home,
   Landmark,
+  Loader2,
   Map as MapIcon,
   MapPin,
   Mountain,
@@ -28,6 +30,7 @@ import PlaceAutocomplete from '@/components/trip/PlaceAutocomplete.vue'
 import PointPickerModal from '@/components/trip/PointPickerModal.vue'
 import AvoidZoneEditor from '@/components/trip/AvoidZoneEditor.vue'
 import GenerationProgress from '@/components/trip/GenerationProgress.vue'
+import TripDetailSkeleton from '@/components/trip/TripDetailSkeleton.vue'
 import { geoApi } from '@/api/geo'
 import { tripsApi } from '@/api/trips'
 import { useGps } from '@/composables/useGps'
@@ -56,6 +59,7 @@ const customStops = ref<GeoPlace[]>([])
 const customStopDraft = ref<GeoPlace | null>(null)
 const showPointPicker = ref(false)
 const maxDistanceKm = ref(90)
+const limitDuration = ref(false)
 const maxDurationMinutes = ref(210)
 const scheduledEndAt = ref('')
 const avoidZones = ref<AvoidZoneInput[]>([])
@@ -127,7 +131,10 @@ function applyDraftFromStore(): void {
     maxDistanceKm.value = Math.round(p.max_distance_km)
   }
   if (typeof p.max_duration_minutes === 'number') {
+    limitDuration.value = true
     maxDurationMinutes.value = Math.round(p.max_duration_minutes)
+  } else {
+    limitDuration.value = false
   }
   if (Array.isArray(p.avoid_zones)) {
     avoidZones.value = p.avoid_zones.map((z) => ({ ...z }))
@@ -238,7 +245,7 @@ async function handleGenerate(): Promise<void> {
     start: startPlace.value,
     end: finalEnd,
     max_distance_km: maxDistanceKm.value,
-    max_duration_minutes: maxDurationMinutes.value,
+    max_duration_minutes: limitDuration.value ? maxDurationMinutes.value : null,
     scheduled_end_at: scheduledEndAt.value ? new Date(scheduledEndAt.value).toISOString() : null,
     avoid_zones: avoidZones.value,
     themes: selectedThemes.value,
@@ -263,12 +270,15 @@ async function handleGenerate(): Promise<void> {
     currentJobId.value = job.id
     void tripsStore.fetchGenerationJobs().catch(() => undefined)
     activeJob.value = true
+    window.scrollTo({ top: 0, behavior: 'smooth' })
     void stream.start(job.id, {
       onCompleted: (tripId) => {
         currentJobId.value = null
         void tripsStore.fetchGenerationJobs().catch(() => undefined)
         settings.notify('Votre itinéraire est prêt.', 'success')
-        void router.replace(`/trips/${tripId}`)
+        window.setTimeout(() => {
+          void router.replace(`/trips/${tripId}`)
+        }, 420)
       },
       onFailed: (msg) => {
         formError.value = msg
@@ -317,20 +327,60 @@ const existingZonesForEditor = (): AvoidZone[] =>
 
 <template>
   <div class="generator-page">
-    <GenerationProgress
-      v-if="activeJob"
-      :status="stream.status.value"
-      :progress="stream.progress.value"
-      :message="stream.message.value"
-      :error="stream.error.value"
-      :using-polling="stream.usingPolling.value"
-      @cancel="handleCancelStream"
-      @retry="handleRetry"
-      @background="handleBackground"
-      @go-trips="handleGoTrips"
-    />
+    <Transition name="skeleton-handoff" mode="out-in">
+      <div v-if="activeJob" key="generating" class="gen-active-stack">
+        <!-- Morphed button-to-progress bar -->
+        <div
+          class="gen-cta-shell is-progress"
+          :class="{
+            'is-done': stream.status.value === 'completed',
+            'is-failed': stream.status.value === 'failed',
+          }"
+          role="progressbar"
+          :aria-valuenow="Math.round(stream.progress.value)"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        >
+          <div
+            class="gen-cta-fill"
+            :style="{ width: `${Math.max(6, Math.min(100, stream.progress.value))}%` }"
+          />
+          <div class="gen-cta-content">
+            <Check v-if="stream.status.value === 'completed'" :size="17" :stroke-width="2" />
+            <AlertCircle v-else-if="stream.status.value === 'failed'" :size="17" :stroke-width="1.75" />
+            <Loader2 v-else :size="16" :stroke-width="1.75" class="spin" />
+            <span class="gen-cta-label">
+              {{
+                stream.status.value === 'completed'
+                  ? 'Itinéraire prêt'
+                  : stream.status.value === 'failed'
+                    ? 'Échec de la génération'
+                    : stream.message.value || 'Génération en cours...'
+              }}
+            </span>
+            <span class="gen-cta-pct tabular">{{ Math.round(stream.progress.value) }} %</span>
+          </div>
+        </div>
 
-    <form v-else class="gen-form" @submit.prevent="handleGenerate">
+        <GenerationProgress
+          :status="stream.status.value"
+          :progress="stream.progress.value"
+          :message="stream.message.value"
+          :error="stream.error.value"
+          :using-polling="stream.usingPolling.value"
+          @cancel="handleCancelStream"
+          @retry="handleRetry"
+          @background="handleBackground"
+          @go-trips="handleGoTrips"
+        />
+
+        <TripDetailSkeleton
+          v-if="stream.status.value !== 'failed'"
+          :stage="stream.status.value"
+        />
+      </div>
+
+      <form v-else key="form" class="gen-form" @submit.prevent="handleGenerate">
       <div v-if="formError" class="banner banner-danger">
         <AlertCircle :size="16" :stroke-width="1.5" />
         <span>{{ formError }}</span>
@@ -342,7 +392,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
           <h2>Départ et arrivée</h2>
           <label class="loop-toggle">
             <input v-model="isLoop" type="checkbox" class="sr-only" />
-            <span class="loop-pill" :class="{ active: isLoop }">
+            <span class="loop-pill toggle-squash" :class="{ active: isLoop }">
               <Repeat :size="13" :stroke-width="1.5" />
               Boucle
             </span>
@@ -425,7 +475,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
         <div v-if="mode !== 'bike'" class="route-prefs-row">
           <button
             type="button"
-            class="theme-chip"
+            class="theme-chip toggle-squash"
             :class="{ active: avoidHighways }"
             :aria-pressed="avoidHighways"
             @click="avoidHighways = !avoidHighways"
@@ -435,7 +485,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
           </button>
           <button
             type="button"
-            class="theme-chip"
+            class="theme-chip toggle-squash"
             :class="{ active: avoidTolls }"
             :aria-pressed="avoidTolls"
             @click="avoidTolls = !avoidTolls"
@@ -463,7 +513,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
             v-for="theme in TRIP_THEMES"
             :key="theme.value"
             type="button"
-            class="theme-chip"
+            class="theme-chip toggle-squash"
             :class="{ active: selectedThemes.includes(theme.value) }"
             :disabled="!selectedThemes.includes(theme.value) && selectedThemes.length >= 4"
             @click="toggleTheme(theme.value)"
@@ -497,24 +547,46 @@ const existingZonesForEditor = (): AvoidZone[] =>
           </div>
         </div>
 
-        <div class="slider-field">
-          <div class="slider-head">
-            <label class="field-label" for="gen-duration">Temps maximum</label>
-            <span class="slider-value tabular">{{ formatDurationMinutes(maxDurationMinutes) }}</span>
+        <div class="duration-toggle-row">
+          <div>
+            <div class="duration-title">Temps maximum (optionnel)</div>
+            <div class="field-hint">
+              {{ limitDuration ? 'Limite appliquée en plus de la distance' : 'Aucune limite de durée imposée' }}
+            </div>
           </div>
-          <input
-            id="gen-duration"
-            v-model.number="maxDurationMinutes"
-            type="range"
-            min="45"
-            max="600"
-            step="15"
-          />
-          <div class="slider-bounds tabular">
-            <span>45 min</span>
-            <span>10 h</span>
-          </div>
+          <button
+            type="button"
+            class="tm-switch"
+            :class="{ on: limitDuration }"
+            role="switch"
+            :aria-checked="limitDuration"
+            aria-label="Limiter la durée du voyage"
+            @click="limitDuration = !limitDuration"
+          >
+            <span class="tm-switch-thumb" />
+          </button>
         </div>
+
+        <Transition name="skeleton-handoff">
+          <div v-if="limitDuration" class="slider-field">
+            <div class="slider-head">
+              <label class="field-label" for="gen-duration">Temps maximum</label>
+              <span class="slider-value tabular">{{ formatDurationMinutes(maxDurationMinutes) }}</span>
+            </div>
+            <input
+              id="gen-duration"
+              v-model.number="maxDurationMinutes"
+              type="range"
+              min="45"
+              max="600"
+              step="15"
+            />
+            <div class="slider-bounds tabular">
+              <span>45 min</span>
+              <span>10 h</span>
+            </div>
+          </div>
+        </Transition>
 
         <div class="field">
           <label class="field-label" for="gen-end-date">Fin prévue (optionnel)</label>
@@ -571,16 +643,20 @@ const existingZonesForEditor = (): AvoidZone[] =>
         </p>
       </section>
 
-      <AppButton
+      <button
         type="submit"
-        variant="primary"
-        size="lg"
-        block
-        :loading="submitting"
+        class="gen-cta-shell"
+        :class="{ 'is-progress': submitting }"
+        :disabled="submitting"
       >
-        Générer le roadtrip
-      </AppButton>
+        <div v-if="submitting" class="gen-cta-fill is-indeterminate" />
+        <span class="gen-cta-content">
+          <Loader2 v-if="submitting" :size="16" :stroke-width="1.75" class="spin" />
+          <span>{{ submitting ? 'Lancement...' : 'Générer le roadtrip' }}</span>
+        </span>
+      </button>
     </form>
+    </Transition>
 
     <AppModal
       :open="showZoneModal"
@@ -765,6 +841,145 @@ const existingZonesForEditor = (): AvoidZone[] =>
   flex-shrink: 0;
 }
 
+.duration-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+}
+
+.duration-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.gen-active-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Button-to-progress morph */
+.gen-cta-shell {
+  position: relative;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 18px;
+  border: none;
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 15px;
+  font-weight: 600;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    border-radius 280ms var(--ease-spring),
+    background-color 240ms var(--ease),
+    min-height 240ms var(--ease),
+    transform 160ms var(--ease-spring);
+}
+
+.gen-cta-shell:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.gen-cta-shell.is-progress {
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  min-height: 44px;
+  cursor: default;
+}
+
+.gen-cta-shell.is-done {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.gen-cta-shell.is-failed {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.gen-cta-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent-soft);
+  transition: width 360ms var(--ease), background-color 240ms var(--ease);
+}
+
+.gen-cta-shell.is-done .gen-cta-fill {
+  background: var(--success-soft);
+}
+
+.gen-cta-shell.is-failed .gen-cta-fill {
+  background: var(--danger-soft);
+}
+
+.gen-cta-fill.is-indeterminate {
+  width: 45%;
+  background: var(--accent-soft);
+  animation: gen-indeterminate 1.1s var(--ease) infinite;
+}
+
+@keyframes gen-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.gen-cta-content {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.gen-cta-shell.is-progress .gen-cta-content {
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.gen-cta-label {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gen-cta-pct {
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .themes-grid {
   display: flex;
   flex-wrap: wrap;
@@ -794,11 +1009,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
     color var(--t-fast) var(--ease),
     background-color var(--t-fast) var(--ease),
     border-color var(--t-fast) var(--ease),
-    transform var(--t-fast) var(--ease);
-}
-
-.theme-chip:active:not(:disabled) {
-  transform: scale(0.97);
+    transform 200ms var(--ease-spring);
 }
 
 @media (hover: hover) and (pointer: fine) {

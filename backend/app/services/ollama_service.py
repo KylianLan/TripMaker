@@ -90,8 +90,18 @@ class TripSelectionResult:
     model_used: str
 
 
-def _target_stop_count(max_duration_minutes: int, transport_mode: str, is_loop: bool = False) -> int:
+def _target_stop_count(
+    max_duration_minutes: int | None,
+    transport_mode: str,
+    is_loop: bool = False,
+    max_distance_km: float | None = None,
+) -> int:
     min_stops = 3 if is_loop else 2
+    if max_duration_minutes is None:
+        dist = max_distance_km if max_distance_km is not None else (40.0 if transport_mode == "bike" else 90.0)
+        if transport_mode == "bike":
+            return max(min_stops, min(6, int(dist / 12)))
+        return max(min_stops, min(8, int(dist / 25)))
     if transport_mode == "bike":
         return max(min_stops, min(6, max_duration_minutes // 60))
     return max(min_stops, min(8, max_duration_minutes // 50))
@@ -143,11 +153,15 @@ def _heuristic_trip_selection(
     start_label: str,
     end_label: str,
     transport_mode: str,
-    max_duration_minutes: int,
+    max_duration_minutes: int | None,
     themes: list[str] | None = None,
+    max_distance_km: float | None = None,
 ) -> TripSelectionResult:
     is_loop = haversine_meters(start[0], start[1], end[0], end[1]) < LOOP_THRESHOLD_M
-    n_stops = min(len(candidates), _target_stop_count(max_duration_minutes, transport_mode, is_loop=is_loop))
+    n_stops = min(
+        len(candidates),
+        _target_stop_count(max_duration_minutes, transport_mode, is_loop=is_loop, max_distance_km=max_distance_km),
+    )
     if is_loop:
         chosen = select_loop_spread_candidates(candidates, start, n_stops)
         order = order_loop_stops(
@@ -248,7 +262,7 @@ def _build_prompt(
     end_label: str,
     transport_mode: str,
     max_distance_km: float,
-    max_duration_minutes: int,
+    max_duration_minutes: int | None,
     n_stops: int,
     themes: list[str] | None = None,
     custom_stops: list[dict[str, Any]] | None = None,
@@ -291,13 +305,18 @@ def _build_prompt(
                 f"Points de passage imposés par l'utilisateur (déjà inclus dans le tracé) : {', '.join(labels)}. "
                 f"Complète harmonieusement le circuit autour de ces étapes et mentionne-les dans le titre ou le résumé si pertinent.\n"
             )
+    constraint_line = (
+        f"Contraintes : distance max {max_distance_km:.0f} km, durée totale max {max_duration_minutes} minutes.\n"
+        if max_duration_minutes is not None
+        else f"Contrainte : distance max {max_distance_km:.0f} km (pas de limite de durée).\n"
+    )
     return (
         f"Tu es un guide touristique français expert en roadtrips.\n"
         f"Conçois un itinéraire en {mode_fr} de « {start_label} » à « {end_label} ».\n"
         f"{loop_rule}"
         f"{theme_rule}"
         f"{custom_rule}"
-        f"Contraintes : distance max {max_distance_km:.0f} km, durée totale max {max_duration_minutes} minutes.\n"
+        f"{constraint_line}"
         f"Sélectionne environ {n_stops} étapes UNIQUEMENT parmi les POI réels ci-dessous, dans un ordre géographique logique.\n"
         f"N'invente aucun lieu et utilise les poi_id exacts.\n"
         f"Rédige un titre accrocheur, un court résumé en français et pour chaque étape un récit court (1-2 phrases) et une durée d'arrêt conseillée (10-180 min).\n\n"
@@ -389,7 +408,7 @@ async def select_trip_stops(
     end_label: str,
     transport_mode: str,
     max_distance_km: float,
-    max_duration_minutes: int,
+    max_duration_minutes: int | None,
     themes: list[str] | None = None,
     custom_stops: list[dict[str, Any]] | None = None,
     llm_config: LLMConfig | None = None,
@@ -398,7 +417,10 @@ async def select_trip_stops(
         raise ValueError("Aucun point d'intérêt disponible pour composer ce voyage.")
 
     is_loop = haversine_meters(start[0], start[1], end[0], end[1]) < LOOP_THRESHOLD_M
-    n_stops = min(len(candidates), _target_stop_count(max_duration_minutes, transport_mode, is_loop=is_loop))
+    n_stops = min(
+        len(candidates),
+        _target_stop_count(max_duration_minutes, transport_mode, is_loop=is_loop, max_distance_km=max_distance_km),
+    )
     prompt = _build_prompt(
         candidates,
         start,
@@ -436,6 +458,7 @@ async def select_trip_stops(
             transport_mode=transport_mode,
             max_duration_minutes=max_duration_minutes,
             themes=themes,
+            max_distance_km=max_distance_km,
         )
 
 

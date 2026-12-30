@@ -311,6 +311,146 @@ input[type='range']::-moz-range-thumb {
   transform: translateY(10px);
 }
 
+/* Toggle squash primitives */
+.tm-switch {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-raised);
+  padding: 2px;
+  flex-shrink: 0;
+  transition:
+    background-color 220ms var(--ease),
+    border-color 220ms var(--ease),
+    transform 160ms var(--ease-spring);
+}
+
+.tm-switch:active:not(:disabled) {
+  transform: scale(0.94, 1.06);
+}
+
+.tm-switch.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.tm-switch-thumb {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(31, 27, 22, 0.16);
+  transition:
+    transform 260ms var(--ease-spring),
+    width 160ms var(--ease),
+    height 160ms var(--ease);
+}
+
+.tm-switch:active:not(:disabled) .tm-switch-thumb {
+  width: 25px;
+  height: 18px;
+  transform: translateY(1px);
+}
+
+.tm-switch.on .tm-switch-thumb {
+  transform: translateX(18px);
+}
+
+.tm-switch.on:active:not(:disabled) .tm-switch-thumb {
+  transform: translate(13px, 1px);
+}
+
+.toggle-squash {
+  transform-origin: center;
+  transition:
+    color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    transform 200ms var(--ease-spring);
+}
+
+.toggle-squash:active:not(:disabled) {
+  transform: scale(0.93, 1.05);
+}
+
+.toggle-squash.active {
+  animation: tm-toggle-squash 260ms var(--ease-spring);
+}
+
+@keyframes tm-toggle-squash {
+  0% {
+    transform: scale(1, 1);
+  }
+  35% {
+    transform: scale(1.06, 0.92);
+  }
+  70% {
+    transform: scale(0.98, 1.03);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+/* Skeleton handoff primitives */
+.tm-skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: linear-gradient(
+    90deg,
+    var(--surface-raised) 25%,
+    var(--surface) 50%,
+    var(--surface-raised) 75%
+  );
+  background-size: 200% 100%;
+  animation: tm-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes tm-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-handoff-enter-active,
+.skeleton-handoff-leave-active {
+  transition:
+    opacity 280ms var(--ease),
+    transform 280ms var(--ease);
+}
+
+.skeleton-handoff-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.skeleton-handoff-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-switch,
+  .tm-switch-thumb,
+  .toggle-squash,
+  .toggle-squash.active,
+  .tm-skeleton {
+    animation: none !important;
+    transition: opacity 150ms ease !important;
+  }
+  .skeleton-handoff-enter-from,
+  .skeleton-handoff-leave-to {
+    transform: none;
+  }
+}
+
 /* MapLibre customizations */
 .maplibregl-ctrl-attrib {
   font-size: 10px !important;

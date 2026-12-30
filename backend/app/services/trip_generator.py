@@ -150,7 +150,7 @@ async def _refine_loop_anti_overlap(
     avoid_polygons: list[dict[str, Any]],
     initial_route: ValhallaRouteResult,
     max_distance_meters: int,
-    max_duration_seconds: int,
+    max_duration_seconds: int | None,
     total_stop_seconds: int,
     themes: list[str] | None = None,
     avoid_highways: bool = False,
@@ -190,7 +190,11 @@ async def _refine_loop_anti_overlap(
 
     dist_cap = max(initial_route.total_distance_meters * 1.30, max_distance_meters * 1.15)
     initial_total_dur = initial_route.total_duration_seconds + total_stop_seconds
-    dur_cap = max(initial_total_dur * 1.30, max_duration_seconds * 1.15)
+    dur_cap = (
+        max(initial_total_dur * 1.30, max_duration_seconds * 1.15)
+        if max_duration_seconds is not None
+        else initial_total_dur * 1.30
+    )
 
     best_route = initial_route
     best_overlap = analysis.overlap_meters
@@ -315,9 +319,10 @@ async def run_trip_generation(job_id: str) -> None:
             end_lat = float(end_info["latitude"])
             end_lng = float(end_info["longitude"])
             max_distance_km = float(payload["max_distance_km"])
-            max_duration_minutes = int(payload["max_duration_minutes"])
+            raw_dur = payload.get("max_duration_minutes")
+            max_duration_minutes: int | None = int(raw_dur) if raw_dur is not None else None
             max_distance_meters = int(round(max_distance_km * 1000.0))
-            max_duration_seconds = max_duration_minutes * 60
+            max_duration_seconds: int | None = max_duration_minutes * 60 if max_duration_minutes is not None else None
 
             departure_raw = payload.get("departure_at")
             if isinstance(departure_raw, str) and departure_raw:
@@ -483,11 +488,17 @@ async def run_trip_generation(job_id: str) -> None:
                 route = await compute_route(waypoints, transport_mode, avoid_polygons, **route_kwargs)
                 total_stop_seconds = sum(int(s["suggested_duration_minutes"]) * 60 for s in selected_stops)
                 over_dist = route.total_distance_meters > max_distance_meters
-                over_dur = (route.total_duration_seconds + total_stop_seconds) > max_duration_seconds
+                over_dur = (
+                    max_duration_seconds is not None
+                    and (route.total_duration_seconds + total_stop_seconds) > max_duration_seconds
+                )
                 if (over_dist or over_dur) and len(selected_stops) > 1:
                     if area.is_loop and len(selected_stops) == 2:
                         severely_over_dist = route.total_distance_meters > max_distance_meters * 1.25
-                        severely_over_dur = (route.total_duration_seconds + total_stop_seconds) > max_duration_seconds * 1.25
+                        severely_over_dur = (
+                            max_duration_seconds is not None
+                            and (route.total_duration_seconds + total_stop_seconds) > max_duration_seconds * 1.25
+                        )
                         if not (severely_over_dist or severely_over_dur):
                             break
                     non_custom_indices = [idx for idx, s in enumerate(selected_stops) if not s.get("is_custom")]
@@ -500,12 +511,12 @@ async def run_trip_generation(job_id: str) -> None:
                         rel_drop = _most_excentric_index(start_pt, non_custom_stops, end_pt)
                         drop_idx = non_custom_indices[rel_drop]
                     logger.info(
-                        "Dropping stop '%s' to meet bounds (dist=%dm/%dm, dur=%ds/%ds)",
+                        "Dropping stop '%s' to meet bounds (dist=%dm/%dm, dur=%ds/%s)",
                         selected_stops[drop_idx]["name"],
                         route.total_distance_meters,
                         max_distance_meters,
                         route.total_duration_seconds + total_stop_seconds,
-                        max_duration_seconds,
+                        str(max_duration_seconds) if max_duration_seconds is not None else "none",
                     )
                     selected_stops.pop(drop_idx)
                     continue

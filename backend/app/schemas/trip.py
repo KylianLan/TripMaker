@@ -31,7 +31,7 @@ class TripGenerateRequest(BaseModel):
     start: GeoPoint
     end: GeoPoint
     max_distance_km: float = Field(..., gt=0, le=1000)
-    max_duration_minutes: int = Field(..., ge=15, le=1440)
+    max_duration_minutes: int | None = Field(default=None, ge=15, le=1440)
     departure_at: datetime | None = None
     avoid_zones: list[AvoidZoneCreate] = Field(default_factory=list)
     themes: list[TripTheme] = Field(default_factory=list, max_length=4)
@@ -69,7 +69,7 @@ class TripGenerationJobItemOut(BaseModel):
     start_label: str
     end_label: str
     max_distance_km: float
-    max_duration_minutes: int
+    max_duration_minutes: int | None = None
     request_payload: dict[str, Any]
     created_at: str
     started_at: str | None = None
@@ -158,7 +158,7 @@ class TripDetailOut(BaseModel):
     total_distance_meters: int
     total_duration_seconds: int
     max_distance_meters: int
-    max_duration_seconds: int
+    max_duration_seconds: int | None = None
     start: GeoPoint
     end: GeoPoint
     bbox: list[float] | None = None

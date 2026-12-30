@@ -451,10 +451,15 @@ def _serialize_generation_job(job: TripGenerationJob) -> TripGenerationJobItemOu
         max_distance_km = float(payload.get("max_distance_km") or 0)
     except (TypeError, ValueError):
         max_distance_km = 0.0
-    try:
-        max_duration_minutes = int(payload.get("max_duration_minutes") or 0)
-    except (TypeError, ValueError):
-        max_duration_minutes = 0
+    raw_dur = payload.get("max_duration_minutes")
+    max_duration_minutes: int | None
+    if raw_dur is None:
+        max_duration_minutes = None
+    else:
+        try:
+            max_duration_minutes = int(raw_dur)
+        except (TypeError, ValueError):
+            max_duration_minutes = None
 
     return TripGenerationJobItemOut(
         job_id=job.id,

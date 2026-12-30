@@ -192,7 +192,7 @@ export interface TripDetail extends TripSummary {
   start?: GeoPlace
   end?: GeoPlace
   max_distance_meters?: number
-  max_duration_seconds?: number
+  max_duration_seconds?: number | null
   bbox?: [number, number, number, number] | null
   bbox_json?: [number, number, number, number] | null
   route_geojson?: GeoJsonLineString | string | null
@@ -218,7 +218,7 @@ export interface GenerateTripPayload {
     longitude: number
   }
   max_distance_km: number
-  max_duration_minutes: number
+  max_duration_minutes?: number | null
   scheduled_end_at?: string | null
   avoid_zones?: AvoidZoneInput[]
   themes?: TripTheme[]
@@ -251,7 +251,7 @@ export interface GenerationJobItem {
   start_label: string
   end_label: string
   max_distance_km: number
-  max_duration_minutes: number
+  max_duration_minutes?: number | null
   request_payload: Partial<GenerateTripPayload> & Record<string, unknown>
   created_at: string
   started_at?: string | null

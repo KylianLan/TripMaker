@@ -109,7 +109,7 @@ async def regenerate_stop(
         float(trip.end_lat),
         float(trip.end_lng),
         max(10.0, trip.max_distance_meters / 1000.0),
-        max(30, trip.max_duration_seconds // 60),
+        max(30, trip.max_duration_seconds // 60) if trip.max_duration_seconds is not None else None,
         trip.transport_mode,
     )
     avoid_polygons = [z.polygon_geojson for z in trip.avoid_zones]

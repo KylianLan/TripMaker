@@ -254,13 +254,13 @@ onMounted(() => {
         </div>
         <button
           type="button"
-          class="switch"
+          class="tm-switch"
           :class="{ on: settings.voiceEnabled }"
           role="switch"
           :aria-checked="settings.voiceEnabled"
           @click="settings.setVoiceEnabled(!settings.voiceEnabled)"
         >
-          <span class="switch-thumb" />
+          <span class="tm-switch-thumb" />
         </button>
       </div>
     </section>
