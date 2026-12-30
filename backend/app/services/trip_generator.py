@@ -49,6 +49,13 @@ STATUS_MESSAGES: dict[str, str] = {
 }
 
 
+async def _job_exists(db: AsyncSession, job_id: str) -> bool:
+    row_id = (
+        await db.execute(select(TripGenerationJob.id).where(TripGenerationJob.id == job_id))
+    ).scalar_one_or_none()
+    return row_id is not None
+
+
 async def _set_job_status(
     db: AsyncSession,
     job: TripGenerationJob,
@@ -56,7 +63,11 @@ async def _set_job_status(
     *,
     trip_id: int | None = None,
     error_message: str | None = None,
-) -> None:
+) -> bool:
+    if not await _job_exists(db, job.id):
+        logger.info("TripGenerationJob %s was cancelled/deleted; aborting update to %s", job.id, status)
+        await db.rollback()
+        return False
     job.status = status
     if status == "fetching_pois" and job.started_at is None:
         job.started_at = utc_now()
@@ -67,6 +78,7 @@ async def _set_job_status(
     if status in ("completed", "failed"):
         job.completed_at = utc_now()
     await db.commit()
+    return True
 
 
 def _most_excentric_index(
@@ -172,7 +184,8 @@ async def run_trip_generation(job_id: str) -> None:
             avoid_polygons = [z["polygon_geojson"] for z in normalized_zones]
 
             # Step 1 & 2: Compute search area + fetch POIs (Overpass + cache + shapely filter)
-            await _set_job_status(db, job, "fetching_pois")
+            if not await _set_job_status(db, job, "fetching_pois"):
+                return
             area = compute_search_area(
                 start_lat, start_lng, end_lat, end_lng, max_distance_km, max_duration_minutes, transport_mode
             )
@@ -205,7 +218,8 @@ async def run_trip_generation(job_id: str) -> None:
             ]
 
             # Step 3: Local LLM selection (protected by gpu_semaphore, heuristic fallback)
-            await _set_job_status(db, job, "llm_selecting")
+            if not await _set_job_status(db, job, "llm_selecting"):
+                return
             selection = await select_trip_stops(
                 candidates=candidates,
                 start=(start_lat, start_lng),
@@ -240,7 +254,8 @@ async def run_trip_generation(job_id: str) -> None:
                         poi_row.image_url = stop_d["image_url"]
 
             # Step 5: Valhalla routing + constraint reduction pass
-            await _set_job_status(db, job, "routing")
+            if not await _set_job_status(db, job, "routing"):
+                return
             start_pt = (start_lat, start_lng)
             end_pt = (end_lat, end_lng)
 
@@ -266,6 +281,10 @@ async def run_trip_generation(job_id: str) -> None:
                 break
 
             assert route is not None
+            if not await _job_exists(db, job_id):
+                logger.info("TripGenerationJob %s was cancelled/deleted before trip creation; aborting.", job_id)
+                await db.rollback()
+                return
             total_stop_seconds = sum(int(s["suggested_duration_minutes"]) * 60 for s in selected_stops)
             scheduled_end_at = departure_at + timedelta(seconds=route.total_duration_seconds + total_stop_seconds)
 

@@ -330,3 +330,91 @@ async def test_full_trip_lifecycle_social_stops_avoid_zones_and_sync(test_env):
     assert (await client.get("/api/v1/trips/past-recap", headers=alice["headers"])).json()["data"] == []
     alice_sync = (await client.get(f"/api/v1/trips?updated_after={sync_before}", headers=alice["headers"])).json()["data"]
     assert any(t["id"] == trip_id and t["deleted_at"] is not None for t in alice_sync)
+
+
+async def test_generation_jobs_list_retry_and_delete(test_env):
+    from app.models.generation_job import TripGenerationJob
+
+    client = test_env["client"]
+    outbox = test_env["outbox"]
+
+    await _seed_pois()
+    alice = await register_verify_login(client, outbox, "AliceJobs", "alice_jobs@t.com")
+
+    payload = {
+        "transport_mode": "car",
+        "car_capacity": 4,
+        "start": {"label": "Clermont-Ferrand", "latitude": 45.777222, "longitude": 3.087025},
+        "end": {"label": "Clermont-Ferrand", "latitude": 45.777222, "longitude": 3.087025},
+        "max_distance_km": 100,
+        "max_duration_minutes": 180,
+        "avoid_zones": [],
+    }
+
+    async with db_module.SessionLocal() as db:
+        failed_job = TripGenerationJob(
+            id="11111111-1111-4111-8111-111111111111",
+            user_id=alice["user"]["id"],
+            status="failed",
+            request_payload=payload,
+            error_message="Valhalla temporairement indisponible.",
+            completed_at=utc_now(),
+        )
+        running_job = TripGenerationJob(
+            id="22222222-2222-4222-8222-222222222222",
+            user_id=alice["user"]["id"],
+            status="llm_selecting",
+            request_payload=payload,
+        )
+        db.add_all([failed_job, running_job])
+        await db.commit()
+
+    # 1. List returns both failed and in-progress jobs
+    r_list = await client.get("/api/v1/trips/generation-jobs", headers=alice["headers"])
+    assert r_list.status_code == 200
+    jobs = r_list.json()["data"]
+    assert {j["job_id"] for j in jobs} == {
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222",
+    }
+    failed_item = next(j for j in jobs if j["job_id"] == "11111111-1111-4111-8111-111111111111")
+    assert failed_item["status"] == "failed"
+    assert failed_item["error_message"] == "Valhalla temporairement indisponible."
+    assert failed_item["start_label"] == "Clermont-Ferrand"
+
+    # 2. Retry non-failed job -> 409
+    r_retry_bad = await client.post(
+        "/api/v1/trips/generation-jobs/22222222-2222-4222-8222-222222222222/retry",
+        headers=alice["headers"],
+    )
+    assert r_retry_bad.status_code == 409
+
+    # 3. Retry failed job -> 202, old failed job removed, new job succeeds
+    with (
+        patch("app.services.overpass_service._query_overpass_mirrors", new=AsyncMock(return_value=[])),
+        patch("app.services.wikipedia_service.enrich_pois_parallel", new=AsyncMock(side_effect=lambda p: p)),
+        patch("app.services.ollama_service._call_ollama_chat", new=AsyncMock(side_effect=RuntimeError("offline"))),
+        patch("app.services.trip_generator.compute_route", new=AsyncMock(side_effect=make_fake_route)),
+    ):
+        r_retry = await client.post(
+            "/api/v1/trips/generation-jobs/11111111-1111-4111-8111-111111111111/retry",
+            headers=alice["headers"],
+        )
+        assert r_retry.status_code == 202
+        new_job_id = r_retry.json()["job_id"]
+        assert new_job_id != "11111111-1111-4111-8111-111111111111"
+        for _ in range(50):
+            rs = await client.get(f"/api/v1/trips/generate/{new_job_id}", headers=alice["headers"])
+            if rs.json()["status"] == "completed":
+                break
+            await asyncio.sleep(0.05)
+
+    # 4. Dismiss/delete running job -> 204 and disappears from list
+    r_del = await client.delete(
+        "/api/v1/trips/generation-jobs/22222222-2222-4222-8222-222222222222",
+        headers=alice["headers"],
+    )
+    assert r_del.status_code == 204
+    r_list_after = await client.get("/api/v1/trips/generation-jobs", headers=alice["headers"])
+    assert r_list_after.status_code == 200
+    assert r_list_after.json()["data"] == []

@@ -1,6 +1,20 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { Check, Compass, History, Mail, WifiOff, X } from 'lucide-vue-next'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import {
+  AlertCircle,
+  Check,
+  Compass,
+  History,
+  Loader2,
+  Mail,
+  RefreshCw,
+  RotateCw,
+  SlidersHorizontal,
+  Trash2,
+  WifiOff,
+  X,
+} from 'lucide-vue-next'
 import AppButton from '@/components/common/AppButton.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
@@ -9,28 +23,231 @@ import { useOfflineSync } from '@/composables/useOfflineSync'
 import { useOfflineStore } from '@/stores/offline'
 import { useSettingsStore } from '@/stores/settings'
 import { useTripsStore } from '@/stores/trips'
-import type { TripSummary } from '@/types'
+import type { GenerationJobItem, TripSummary } from '@/types'
 import { extractApiError } from '@/utils/errors'
-import { formatDistance, formatDuration, formatTransportMode } from '@/utils/format'
+import {
+  formatDistance,
+  formatDuration,
+  formatDurationMinutes,
+  formatTransportMode,
+} from '@/utils/format'
 
+const router = useRouter()
 const tripsStore = useTripsStore()
 const offlineStore = useOfflineStore()
 const settings = useSettingsStore()
 const { listOfflineTrips } = useOfflineSync()
 
+const pageRef = ref<HTMLElement | null>(null)
 const offlineTrips = ref<TripSummary[]>([])
 const busyInviteId = ref<number | null>(null)
+const busyJobId = ref<string | null>(null)
+
+// Pull-to-refresh state
+const PULL_THRESHOLD = 56
+const pullDistance = ref(0)
+const isDragging = ref(false)
+const refreshing = ref(false)
+let touchStartY = 0
+let pullActive = false
+
+// Auto-polling state for active generation jobs
+let pollTimer: number | null = null
+let prevActiveJobIds = new Set<string>()
+let unmounted = false
 
 const displayedTrips = computed(() =>
   tripsStore.isOfflineMode ? offlineTrips.value : tripsStore.trips,
+)
+
+const activeJobs = computed(() =>
+  tripsStore.generationJobs.filter((j) => j.status !== 'failed' && j.status !== 'completed'),
+)
+
+const pullProgress = computed(() => Math.min(1, pullDistance.value / PULL_THRESHOLD))
+
+const pullLabel = computed(() => {
+  if (refreshing.value) return 'Actualisation...'
+  if (pullDistance.value >= PULL_THRESHOLD) return 'Relâcher pour actualiser'
+  return 'Tirer pour actualiser'
+})
+
+function isLoopJob(job: GenerationJobItem): boolean {
+  return job.start_label.trim().toLowerCase() === job.end_label.trim().toLowerCase()
+}
+
+function schedulePolling(): void {
+  if (pollTimer !== null) {
+    clearTimeout(pollTimer)
+    pollTimer = null
+  }
+  if (unmounted || tripsStore.isOfflineMode || activeJobs.value.length === 0) return
+
+  pollTimer = window.setTimeout(async () => {
+    if (unmounted || tripsStore.isOfflineMode) return
+    try {
+      const latest = await tripsStore.fetchGenerationJobs()
+      const currentActiveIds = new Set(
+        latest.filter((j) => j.status !== 'failed' && j.status !== 'completed').map((j) => j.job_id),
+      )
+      const currentFailedIds = new Set(
+        latest.filter((j) => j.status === 'failed').map((j) => j.job_id),
+      )
+
+      let anyCompleted = false
+      let anyFailed = false
+      for (const id of prevActiveJobIds) {
+        if (!currentActiveIds.has(id)) {
+          if (currentFailedIds.has(id)) {
+            anyFailed = true
+          } else {
+            anyCompleted = true
+          }
+        }
+      }
+
+      prevActiveJobIds = currentActiveIds
+
+      if (anyCompleted) {
+        await tripsStore.fetchTrips().catch(() => undefined)
+        settings.notify('Votre itinéraire est prêt.', 'success')
+      } else if (anyFailed) {
+        settings.notify('Une génération a échoué.', 'warning')
+      }
+    } catch {
+      // Ignore transient polling errors
+    } finally {
+      schedulePolling()
+    }
+  }, 3000)
+}
+
+watch(
+  () => tripsStore.generationJobs,
+  (jobs) => {
+    const nextActive = new Set(
+      jobs.filter((j) => j.status !== 'failed' && j.status !== 'completed').map((j) => j.job_id),
+    )
+    if (nextActive.size > 0 && pollTimer === null) {
+      prevActiveJobIds = nextActive
+      schedulePolling()
+    } else if (nextActive.size === 0 && pollTimer !== null) {
+      prevActiveJobIds = nextActive
+      clearTimeout(pollTimer)
+      pollTimer = null
+    }
+  },
 )
 
 async function load(): Promise<void> {
   offlineTrips.value = await listOfflineTrips()
   try {
     await tripsStore.fetchTrips()
+    prevActiveJobIds = new Set(activeJobs.value.map((j) => j.job_id))
+    schedulePolling()
   } catch {
     // Offline fallback already loaded
+  }
+}
+
+async function triggerRefresh(): Promise<void> {
+  if (refreshing.value) return
+  refreshing.value = true
+  pullDistance.value = 48
+  const started = Date.now()
+  try {
+    await load()
+  } finally {
+    const elapsed = Date.now() - started
+    const remaining = Math.max(0, 350 - elapsed)
+    if (remaining > 0) {
+      await new Promise((resolve) => window.setTimeout(resolve, remaining))
+    }
+    refreshing.value = false
+    pullDistance.value = 0
+  }
+}
+
+function onTouchStart(e: TouchEvent): void {
+  if (refreshing.value || e.touches.length !== 1) return
+  if (window.scrollY > 0) {
+    pullActive = false
+    return
+  }
+  touchStartY = e.touches[0].clientY
+  pullActive = true
+  isDragging.value = false
+}
+
+function onTouchMove(e: TouchEvent): void {
+  if (!pullActive || refreshing.value || e.touches.length !== 1) return
+  if (window.scrollY > 0) {
+    pullActive = false
+    isDragging.value = false
+    pullDistance.value = 0
+    return
+  }
+  const dy = e.touches[0].clientY - touchStartY
+  if (dy < 0) {
+    pullActive = false
+    isDragging.value = false
+    pullDistance.value = 0
+    return
+  }
+  if (dy > 6) {
+    e.preventDefault()
+    isDragging.value = true
+    pullDistance.value = Math.min(92, (dy - 6) * 0.48)
+  }
+}
+
+function onTouchEnd(): void {
+  if (!pullActive) return
+  pullActive = false
+  isDragging.value = false
+  if (pullDistance.value >= PULL_THRESHOLD) {
+    void triggerRefresh()
+  } else {
+    pullDistance.value = 0
+  }
+}
+
+function onTouchCancel(): void {
+  pullActive = false
+  isDragging.value = false
+  if (!refreshing.value) {
+    pullDistance.value = 0
+  }
+}
+
+async function retryJob(jobId: string): Promise<void> {
+  busyJobId.value = jobId
+  try {
+    await tripsStore.retryGenerationJob(jobId)
+    prevActiveJobIds = new Set(activeJobs.value.map((j) => j.job_id))
+    schedulePolling()
+    settings.notify('Génération relancée.', 'info')
+  } catch (err) {
+    settings.notify(extractApiError(err, 'Impossible de relancer la génération.').message, 'danger')
+  } finally {
+    busyJobId.value = null
+  }
+}
+
+function editFailedJob(job: GenerationJobItem): void {
+  tripsStore.prepareEditFailedJob(job)
+  void router.push('/generate')
+}
+
+async function dismissJob(jobId: string): Promise<void> {
+  busyJobId.value = jobId
+  try {
+    await tripsStore.dismissGenerationJob(jobId)
+    prevActiveJobIds.delete(jobId)
+  } catch (err) {
+    settings.notify(extractApiError(err, 'Impossible de supprimer cette demande.').message, 'danger')
+  } finally {
+    busyJobId.value = null
   }
 }
 
@@ -59,12 +276,55 @@ async function declineInvite(tripId: number): Promise<void> {
 }
 
 onMounted(() => {
+  const el = pageRef.value
+  if (el) {
+    el.addEventListener('touchstart', onTouchStart, { passive: true })
+    el.addEventListener('touchmove', onTouchMove, { passive: false })
+    el.addEventListener('touchend', onTouchEnd, { passive: true })
+    el.addEventListener('touchcancel', onTouchCancel, { passive: true })
+  }
   void load()
+})
+
+onUnmounted(() => {
+  unmounted = true
+  if (pollTimer !== null) {
+    clearTimeout(pollTimer)
+    pollTimer = null
+  }
+  const el = pageRef.value
+  if (el) {
+    el.removeEventListener('touchstart', onTouchStart)
+    el.removeEventListener('touchmove', onTouchMove)
+    el.removeEventListener('touchend', onTouchEnd)
+    el.removeEventListener('touchcancel', onTouchCancel)
+  }
 })
 </script>
 
 <template>
-  <div class="trips-page">
+  <div ref="pageRef" class="trips-page">
+    <!-- Pull-to-refresh indicator -->
+    <div
+      class="pull-indicator"
+      :class="{ 'is-dragging': isDragging }"
+      :style="{
+        height: `${pullDistance}px`,
+        opacity: pullDistance > 8 || refreshing ? 1 : 0,
+      }"
+      aria-live="polite"
+    >
+      <div class="pull-inner">
+        <RefreshCw
+          :size="16"
+          :stroke-width="1.5"
+          :class="{ spin: refreshing }"
+          :style="refreshing ? undefined : { transform: `rotate(${Math.round(pullProgress * 180)}deg)` }"
+        />
+        <span>{{ pullLabel }}</span>
+      </div>
+    </div>
+
     <div v-if="tripsStore.isOfflineMode" class="banner banner-warning">
       <WifiOff :size="16" :stroke-width="1.5" />
       <span>Mode hors-ligne actif. Affichage des voyages enregistrés sur cet appareil.</span>
@@ -73,6 +333,101 @@ onMounted(() => {
     <div v-if="tripsStore.error" class="banner banner-danger">
       <span>{{ tripsStore.error }}</span>
     </div>
+
+    <!-- In-progress & failed generation jobs -->
+    <section v-if="tripsStore.generationJobs.length > 0 && !tripsStore.isOfflineMode" class="section">
+      <div class="section-head">
+        <h2>En cours de création</h2>
+        <span class="chip chip-accent tabular">{{ tripsStore.generationJobs.length }}</span>
+      </div>
+
+      <div class="jobs-grid">
+        <article
+          v-for="job in tripsStore.generationJobs"
+          :key="job.job_id"
+          class="job-card card"
+          :class="{ 'job-card-failed': job.status === 'failed' }"
+        >
+          <div class="job-top">
+            <div class="job-badges">
+              <span v-if="job.status === 'failed'" class="chip chip-danger">Échec</span>
+              <span class="chip">{{ formatTransportMode(job.transport_mode) }}</span>
+            </div>
+            <button
+              v-if="job.status !== 'failed'"
+              type="button"
+              class="job-cancel-btn"
+              aria-label="Annuler la création"
+              title="Annuler la création"
+              :disabled="busyJobId === job.job_id"
+              @click="dismissJob(job.job_id)"
+            >
+              <X :size="16" :stroke-width="1.5" />
+            </button>
+          </div>
+
+          <div class="job-route">
+            <h3 class="job-title">
+              {{ job.start_label }}
+              <template v-if="!isLoopJob(job)"> → {{ job.end_label }}</template>
+            </h3>
+            <p class="job-meta tabular">
+              <span v-if="isLoopJob(job)">Boucle · </span>
+              {{ Math.round(job.max_distance_km) }} km · {{ formatDurationMinutes(job.max_duration_minutes) }}
+            </p>
+          </div>
+
+          <template v-if="job.status === 'failed'">
+            <div class="job-error">
+              <AlertCircle :size="15" :stroke-width="1.5" class="job-error-icon" />
+              <span>{{ job.error_message || 'La génération a échoué.' }}</span>
+            </div>
+            <div class="job-actions">
+              <AppButton
+                variant="primary"
+                size="sm"
+                :loading="busyJobId === job.job_id"
+                @click="retryJob(job.job_id)"
+              >
+                <RotateCw :size="14" :stroke-width="1.5" />
+                Réessayer
+              </AppButton>
+              <AppButton
+                variant="secondary"
+                size="sm"
+                :disabled="busyJobId === job.job_id"
+                @click="editFailedJob(job)"
+              >
+                <SlidersHorizontal :size="14" :stroke-width="1.5" />
+                Modifier
+              </AppButton>
+              <AppButton
+                variant="ghost"
+                size="sm"
+                :disabled="busyJobId === job.job_id"
+                @click="dismissJob(job.job_id)"
+              >
+                <Trash2 :size="14" :stroke-width="1.5" />
+                Supprimer
+              </AppButton>
+            </div>
+          </template>
+
+          <template v-else>
+            <div class="job-progress-head">
+              <span class="job-status-msg">
+                <Loader2 :size="14" :stroke-width="1.5" class="spin job-spinner" />
+                {{ job.message }}
+              </span>
+              <span class="job-pct tabular">{{ Math.round(job.progress) }} %</span>
+            </div>
+            <div class="job-progress-track" role="progressbar" :aria-valuenow="job.progress" aria-valuemin="0" aria-valuemax="100">
+              <div class="job-progress-fill" :style="{ width: `${Math.max(4, Math.min(100, job.progress))}%` }" />
+            </div>
+          </template>
+        </article>
+      </div>
+    </section>
 
     <!-- Pending traveler invitations -->
     <section v-if="tripsStore.pendingInvitations.length > 0 && !tripsStore.isOfflineMode" class="section">
@@ -127,16 +482,28 @@ onMounted(() => {
     <section class="section">
       <div class="section-head">
         <h2>Itinéraires actifs</h2>
-        <RouterLink to="/recap" class="recap-link">
-          <History :size="15" :stroke-width="1.5" />
-          Souvenirs passés
-        </RouterLink>
+        <div class="head-actions">
+          <RouterLink to="/recap" class="recap-link">
+            <History :size="15" :stroke-width="1.5" />
+            Souvenirs passés
+          </RouterLink>
+          <button
+            type="button"
+            class="refresh-btn"
+            aria-label="Actualiser les voyages"
+            title="Actualiser les voyages"
+            :disabled="refreshing"
+            @click="triggerRefresh"
+          >
+            <RefreshCw :size="15" :stroke-width="1.5" :class="{ spin: refreshing }" />
+          </button>
+        </div>
       </div>
 
-      <LoadingSpinner v-if="tripsStore.loading && displayedTrips.length === 0" />
+      <LoadingSpinner v-if="tripsStore.loading && displayedTrips.length === 0 && tripsStore.generationJobs.length === 0" />
 
       <EmptyState
-        v-else-if="displayedTrips.length === 0"
+        v-else-if="displayedTrips.length === 0 && tripsStore.generationJobs.length === 0"
         title="Aucun voyage en cours"
         :description="
           tripsStore.isOfflineMode
@@ -154,7 +521,7 @@ onMounted(() => {
         </template>
       </EmptyState>
 
-      <div v-else class="trips-grid">
+      <div v-else-if="displayedTrips.length > 0" class="trips-grid">
         <TripCard
           v-for="trip in displayedTrips"
           :key="trip.id"
@@ -173,6 +540,29 @@ onMounted(() => {
   gap: 24px;
 }
 
+.pull-indicator {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+  margin-top: -16px;
+  transition: height 220ms var(--ease), opacity 180ms var(--ease);
+}
+
+.pull-indicator.is-dragging {
+  transition: none;
+}
+
+.pull-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
 .section {
   display: flex;
   flex-direction: column;
@@ -184,6 +574,12 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .recap-link {
@@ -200,6 +596,176 @@ onMounted(() => {
     color: var(--accent);
     text-decoration: none;
   }
+}
+
+.refresh-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+
+.refresh-btn:active:not(:disabled) {
+  background: var(--surface-raised);
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .refresh-btn:hover:not(:disabled) {
+    background: var(--surface-raised);
+    color: var(--text);
+  }
+}
+
+.jobs-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 720px) {
+  .jobs-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.job-card {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.job-card-failed {
+  border-color: rgba(184, 50, 39, 0.28);
+}
+
+.job-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.job-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.job-cancel-btn {
+  width: 32px;
+  height: 32px;
+  margin: -4px -4px -4px 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
+}
+
+.job-cancel-btn:active:not(:disabled) {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .job-cancel-btn:hover:not(:disabled) {
+    background: var(--surface-raised);
+    color: var(--text);
+  }
+}
+
+.job-route {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.job-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.job-meta {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.job-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.job-error-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.job-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.job-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.job-status-msg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+.job-spinner {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.job-pct {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.job-progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.job-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 320ms var(--ease);
 }
 
 .invites-grid {
@@ -270,5 +836,15 @@ onMounted(() => {
 
 .btn-link {
   text-decoration: none;
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 </style>

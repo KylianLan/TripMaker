@@ -36,6 +36,8 @@ from app.schemas.trip import (
     TripGenerateJobResponse,
     TripGenerateJobStatusResponse,
     TripGenerateRequest,
+    TripGenerationJobItemOut,
+    TripGenerationJobListResponse,
     TripListItemOut,
     TripListResponse,
     TripStopOut,
@@ -426,6 +428,132 @@ async def stream_generation_job(
             "Connection": "keep-alive",
         },
     )
+
+
+def _serialize_generation_job(job: TripGenerationJob) -> TripGenerationJobItemOut:
+    payload = job.request_payload or {}
+    start_info = payload.get("start") if isinstance(payload.get("start"), dict) else {}
+    end_info = payload.get("end") if isinstance(payload.get("end"), dict) else {}
+    transport_mode = str(payload.get("transport_mode") or "car")
+    if transport_mode not in ("car", "motorcycle", "bike"):
+        transport_mode = "car"
+    try:
+        max_distance_km = float(payload.get("max_distance_km") or 0)
+    except (TypeError, ValueError):
+        max_distance_km = 0.0
+    try:
+        max_duration_minutes = int(payload.get("max_duration_minutes") or 0)
+    except (TypeError, ValueError):
+        max_duration_minutes = 0
+
+    return TripGenerationJobItemOut(
+        job_id=job.id,
+        status=job.status,  # type: ignore[arg-type]
+        message=job.error_message if job.status == "failed" and job.error_message else STATUS_MESSAGES.get(job.status, ""),
+        progress=PROGRESS_MAP.get(job.status, 0),
+        trip_id=job.trip_id,
+        error_message=job.error_message,
+        transport_mode=transport_mode,  # type: ignore[arg-type]
+        start_label=str(start_info.get("label") or "Départ"),
+        end_label=str(end_info.get("label") or start_info.get("label") or "Arrivée"),
+        max_distance_km=max_distance_km,
+        max_duration_minutes=max_duration_minutes,
+        request_payload=payload,
+        created_at=to_utc_iso(job.created_at) or "",
+        started_at=to_utc_iso(job.started_at),
+        completed_at=to_utc_iso(job.completed_at),
+    )
+
+
+@router.get("/generation-jobs", response_model=TripGenerationJobListResponse)
+async def list_generation_jobs(
+    user: User = Depends(get_verified_user),
+    db: AsyncSession = Depends(get_db),
+) -> TripGenerationJobListResponse:
+    now = utc_now()
+    stale_cutoff = now - timedelta(minutes=10)
+    stale_stmt = select(TripGenerationJob).where(
+        TripGenerationJob.user_id == user.id,
+        TripGenerationJob.status.in_(["queued", "fetching_pois", "llm_selecting", "routing"]),
+        TripGenerationJob.created_at < stale_cutoff,
+    )
+    stale_jobs = (await db.execute(stale_stmt)).scalars().all()
+    if stale_jobs:
+        for sj in stale_jobs:
+            sj.status = "failed"
+            sj.error_message = "La génération a été interrompue (délai dépassé ou redémarrage du serveur)."
+            sj.completed_at = now
+        await db.commit()
+
+    stmt = (
+        select(TripGenerationJob)
+        .where(
+            TripGenerationJob.user_id == user.id,
+            TripGenerationJob.status.in_(["queued", "fetching_pois", "llm_selecting", "routing", "failed"]),
+        )
+        .order_by(TripGenerationJob.created_at.desc())
+        .limit(20)
+    )
+    jobs = (await db.execute(stmt)).scalars().all()
+    return TripGenerationJobListResponse(data=[_serialize_generation_job(j) for j in jobs])
+
+
+@router.post(
+    "/generation-jobs/{job_id}/retry",
+    response_model=TripGenerateJobResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def retry_generation_job(
+    job_id: str,
+    user: User = Depends(get_verified_user),
+    db: AsyncSession = Depends(get_db),
+) -> TripGenerateJobResponse:
+    job = (
+        await db.execute(select(TripGenerationJob).where(TripGenerationJob.id == job_id))
+    ).scalar_one_or_none()
+    if job is None or job.user_id != user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job de génération introuvable.")
+    if job.status != "failed":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Seule une génération en échec peut être relancée.",
+        )
+
+    payload_copy = dict(job.request_payload or {})
+    await db.delete(job)
+    new_job_id = str(uuid.uuid4())
+    new_job = TripGenerationJob(
+        id=new_job_id,
+        user_id=user.id,
+        status="queued",
+        request_payload=payload_copy,
+    )
+    db.add(new_job)
+    await db.commit()
+
+    asyncio.create_task(run_trip_generation(new_job_id))
+
+    return TripGenerateJobResponse(
+        job_id=new_job_id,
+        status="queued",
+        stream_url=f"/api/v1/trips/generate/{new_job_id}/stream",
+    )
+
+
+@router.delete("/generation-jobs/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_generation_job(
+    job_id: str,
+    user: User = Depends(get_verified_user),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    job = (
+        await db.execute(select(TripGenerationJob).where(TripGenerationJob.id == job_id))
+    ).scalar_one_or_none()
+    if job is None or job.user_id != user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job de génération introuvable.")
+    await db.delete(job)
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/past-recap", response_model=PastRecapResponse)

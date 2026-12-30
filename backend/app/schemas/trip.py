@@ -40,6 +40,28 @@ class TripGenerateJobStatusResponse(BaseModel):
     error_message: str | None = None
 
 
+class TripGenerationJobItemOut(BaseModel):
+    job_id: str
+    status: JobStatus
+    message: str
+    progress: int
+    trip_id: int | None = None
+    error_message: str | None = None
+    transport_mode: TransportMode
+    start_label: str
+    end_label: str
+    max_distance_km: float
+    max_duration_minutes: int
+    request_payload: dict[str, Any]
+    created_at: str
+    started_at: str | None = None
+    completed_at: str | None = None
+
+
+class TripGenerationJobListResponse(BaseModel):
+    data: list[TripGenerationJobItemOut]
+
+
 class TripStopOut(BaseModel):
     id: int
     poi_id: int | None = None
