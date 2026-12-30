@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { watch } from 'vue'
+import { onUnmounted, watch } from 'vue'
 import { X } from 'lucide-vue-next'
+import { lockScroll, unlockScroll } from '@/utils/scrollLock'
 
 const props = withDefaults(
   defineProps<{
@@ -19,12 +20,28 @@ const emit = defineEmits<{
   close: []
 }>()
 
+let locked = false
+
 watch(
   () => props.open,
   (isOpen) => {
-    document.body.style.overflow = isOpen ? 'hidden' : ''
+    if (isOpen && !locked) {
+      locked = true
+      lockScroll()
+    } else if (!isOpen && locked) {
+      locked = false
+      unlockScroll()
+    }
   },
+  { immediate: true },
 )
+
+onUnmounted(() => {
+  if (locked) {
+    locked = false
+    unlockScroll()
+  }
+})
 </script>
 
 <template>
@@ -82,7 +99,7 @@ watch(
 
 .modal-panel {
   width: 100%;
-  max-height: 88vh;
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 32px);
   display: flex;
   flex-direction: column;
   background: var(--surface);
@@ -140,6 +157,7 @@ watch(
 .modal-body {
   padding: 16px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 14px;

@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import type { Map as MaplibreMap, Marker, Popup } from 'maplibre-gl'
+import { LocateFixed, Minus, Plus, Route } from 'lucide-vue-next'
 import {
   computeRouteBounds,
   maplibregl,
   polygonCentroid,
   resolveMapStyle,
 } from '@/composables/useMapLibre'
+import { useGps } from '@/composables/useGps'
+import { useSettingsStore } from '@/stores/settings'
 import { AVOID_REASON_COLORS, AVOID_REASON_LABELS } from '@/utils/format'
 import type { AvoidReasonCategory, AvoidZone, Coordinates, GeoJsonLineString, TripStop } from '@/types'
 
@@ -24,6 +27,7 @@ const props = withDefaults(
     draftVertices?: [number, number][]
     draftColor?: string
     userPosition?: Coordinates | null
+    locateUser?: boolean
     followUser?: boolean
     interactive?: boolean
     height?: string
@@ -40,6 +44,7 @@ const props = withDefaults(
     draftVertices: () => [],
     draftColor: '#b83227',
     userPosition: null,
+    locateUser: true,
     followUser: false,
     interactive: true,
     height: '320px',
@@ -53,6 +58,20 @@ const emit = defineEmits<{
 
 const containerRef = ref<HTMLDivElement | null>(null)
 const mapReady = ref(false)
+const internalPosition = ref<Coordinates | null>(null)
+const following = ref(props.followUser)
+const locating = ref(false)
+
+const gps = useGps()
+const settings = useSettingsStore()
+
+const effectivePosition = computed<Coordinates | null>(
+  () => props.userPosition ?? internalPosition.value,
+)
+
+const hasRouteContent = computed(
+  () => extractLineCoords().length >= 2 || (props.stops?.length ?? 0) > 0,
+)
 
 let map: MaplibreMap | null = null
 let cleanupStyle: (() => void) | null = null
@@ -60,6 +79,8 @@ let stopMarkers: Marker[] = []
 let zonePopup: Popup | null = null
 let userMarker: Marker | null = null
 let hasFittedInitial = false
+let hasCenteredOnUser = false
+let hasFollowedOnce = false
 
 function extractLineCoords(): [number, number][] {
   if (props.routeCoords && props.routeCoords.length > 0) return props.routeCoords
@@ -308,7 +329,8 @@ function updateDraftPolygon(): void {
 }
 
 function updateUserPuck(): void {
-  if (!map || !props.userPosition) {
+  const pos = effectivePosition.value
+  if (!map || !pos) {
     if (userMarker) {
       userMarker.remove()
       userMarker = null
@@ -316,7 +338,7 @@ function updateUserPuck(): void {
     return
   }
 
-  const { latitude, longitude, heading } = props.userPosition
+  const { latitude, longitude, heading } = pos
   if (!userMarker) {
     const el = document.createElement('div')
     el.className = 'tm-user-puck'
@@ -338,14 +360,76 @@ function updateUserPuck(): void {
     }
   }
 
-  if (props.followUser) {
+  if (following.value && props.followUser) {
     map.easeTo({
       center: [longitude, latitude],
       bearing: heading != null && !Number.isNaN(heading) ? heading : map.getBearing(),
       pitch: props.dark ? 45 : 0,
-      zoom: Math.max(map.getZoom(), 15.2),
+      zoom: hasFollowedOnce ? map.getZoom() : Math.max(map.getZoom(), 15.2),
       duration: 450,
     })
+    hasFollowedOnce = true
+    hasCenteredOnUser = true
+  } else if (mapReady.value && !hasCenteredOnUser && !props.followUser) {
+    hasCenteredOnUser = true
+    map.flyTo({
+      center: [longitude, latitude],
+      zoom: Math.max(map.getZoom(), 13),
+      duration: 800,
+    })
+  }
+}
+
+function zoomIn(): void {
+  map?.zoomIn()
+}
+
+function zoomOut(): void {
+  map?.zoomOut()
+}
+
+async function recenter(): Promise<void> {
+  if (!map) return
+  if (effectivePosition.value) {
+    const { latitude, longitude, heading } = effectivePosition.value
+    following.value = props.followUser
+    if (props.followUser) {
+      hasFollowedOnce = true
+      map.flyTo({
+        center: [longitude, latitude],
+        zoom: Math.max(map.getZoom(), 15.2),
+        bearing: heading != null && !Number.isNaN(heading) ? heading : map.getBearing(),
+        pitch: props.dark ? 45 : 0,
+        duration: 600,
+      })
+    } else {
+      map.flyTo({
+        center: [longitude, latitude],
+        zoom: Math.max(map.getZoom(), 14),
+        duration: 600,
+      })
+    }
+    return
+  }
+
+  if (locating.value) return
+  locating.value = true
+  try {
+    const coords = await gps.getCurrentPosition()
+    internalPosition.value = coords
+    hasCenteredOnUser = true
+    following.value = props.followUser
+    updateUserPuck()
+    map.flyTo({
+      center: [coords.longitude, coords.latitude],
+      zoom: Math.max(map.getZoom(), props.followUser ? 15.2 : 14),
+      duration: 600,
+    })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Impossible de récupérer la position GPS.'
+    settings.notify(message, 'warning')
+  } finally {
+    locating.value = false
   }
 }
 
@@ -380,9 +464,11 @@ async function initMap(): Promise<void> {
     attributionControl: { compact: true },
   })
 
-  if (props.interactive && !props.dark) {
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
-  }
+  map.on('dragstart', (e) => {
+    if (e.originalEvent) {
+      following.value = false
+    }
+  })
 
   map.on('load', () => {
     mapReady.value = true
@@ -390,8 +476,8 @@ async function initMap(): Promise<void> {
     updateAvoidZonesLayer()
     updateDraftPolygon()
     updateStopMarkers()
-    updateUserPuck()
     fitToContent()
+    updateUserPuck()
   })
 
   map.on('click', (e) => {
@@ -415,7 +501,10 @@ watch(() => props.stops, () => {
 
 watch(() => props.avoidZones, () => updateAvoidZonesLayer(), { deep: true })
 watch(() => [props.draftVertices, props.draftColor], () => updateDraftPolygon(), { deep: true })
-watch(() => props.userPosition, () => updateUserPuck(), { deep: true })
+watch(effectivePosition, () => updateUserPuck(), { deep: true })
+watch(() => props.followUser, (val) => {
+  following.value = val
+})
 
 watch(
   () => props.drawingMode,
@@ -427,9 +516,20 @@ watch(
 
 onMounted(() => {
   void initMap()
+  if (props.locateUser && !props.userPosition) {
+    void gps.watchPosition(
+      (coords) => {
+        internalPosition.value = coords
+      },
+      () => {
+        // Ignore GPS errors silently when auto-locating
+      },
+    )
+  }
 })
 
 onUnmounted(() => {
+  void gps.clearWatch()
   for (const m of stopMarkers) m.remove()
   if (userMarker) userMarker.remove()
   if (zonePopup) zonePopup.remove()
@@ -443,6 +543,7 @@ onUnmounted(() => {
 defineExpose({
   fitToContent: () => fitToContent(true),
   flyTo: (lng: number, lat: number, zoom = 12) => map?.flyTo({ center: [lng, lat], zoom }),
+  recenter,
 })
 </script>
 
@@ -451,6 +552,34 @@ defineExpose({
     <div ref="containerRef" class="trip-map-canvas" />
     <div v-if="drawingMode" class="draw-banner">
       Touchez la carte pour placer les sommets de la zone à éviter.
+    </div>
+    <div v-if="interactive" class="map-controls" :class="{ 'map-controls-dark': dark }">
+      <button type="button" class="map-ctrl-btn" aria-label="Zoomer" title="Zoomer" @click.stop="zoomIn">
+        <Plus :size="18" :stroke-width="1.5" />
+      </button>
+      <button type="button" class="map-ctrl-btn" aria-label="Dézoomer" title="Dézoomer" @click.stop="zoomOut">
+        <Minus :size="18" :stroke-width="1.5" />
+      </button>
+      <button
+        type="button"
+        class="map-ctrl-btn"
+        :class="{ 'is-active': followUser && following }"
+        aria-label="Centrer sur ma position"
+        title="Centrer sur ma position"
+        @click.stop="recenter"
+      >
+        <LocateFixed :size="18" :stroke-width="1.5" />
+      </button>
+      <button
+        v-if="hasRouteContent"
+        type="button"
+        class="map-ctrl-btn"
+        aria-label="Voir tout l’itinéraire"
+        title="Voir tout l’itinéraire"
+        @click.stop="fitToContent(true)"
+      >
+        <Route :size="18" :stroke-width="1.5" />
+      </button>
     </div>
   </div>
 </template>
@@ -474,7 +603,7 @@ defineExpose({
   position: absolute;
   top: 10px;
   left: 10px;
-  right: 52px;
+  right: 60px;
   padding: 8px 12px;
   border-radius: var(--radius-control);
   background: rgba(253, 251, 247, 0.94);
@@ -483,6 +612,58 @@ defineExpose({
   font-weight: 500;
   color: var(--text);
   pointer-events: none;
+}
+
+.map-controls {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.map-ctrl-btn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+
+.map-ctrl-btn:hover {
+  background: var(--surface-raised);
+}
+
+.map-ctrl-btn:active {
+  transform: scale(0.97);
+}
+
+.map-ctrl-btn.is-active {
+  color: var(--accent);
+}
+
+.map-controls-dark .map-ctrl-btn {
+  background: var(--nav-card);
+  border-color: var(--nav-border);
+  color: var(--nav-text);
+}
+
+.map-controls-dark .map-ctrl-btn:hover {
+  background: var(--nav-raised);
+}
+
+.map-controls-dark .map-ctrl-btn.is-active {
+  color: var(--nav-accent);
 }
 
 :deep(.tm-stop-pin) {

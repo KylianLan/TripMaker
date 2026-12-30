@@ -12,6 +12,7 @@ import { useOfflineSync } from '@/composables/useOfflineSync'
 import { useNavigationStore } from '@/stores/navigation'
 import { useSettingsStore } from '@/stores/settings'
 import { useTripsStore } from '@/stores/trips'
+import { setSystemBarsDark } from '@/native/android'
 import type { NavigationBundle } from '@/types'
 import { formatStopCategory } from '@/utils/format'
 
@@ -93,10 +94,12 @@ async function handleCompleteTrip(): Promise<void> {
 }
 
 onMounted(() => {
+  setSystemBarsDark(true)
   void init()
 })
 
 onUnmounted(() => {
+  setSystemBarsDark(false)
   void navigation.stop()
 })
 </script>

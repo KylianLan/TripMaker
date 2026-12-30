@@ -13,6 +13,7 @@ import android.util.Base64
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
@@ -95,6 +96,16 @@ class TripMakerBridge(private val activity: Activity) : TextToSpeech.OnInitListe
                 activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             } else {
                 activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun setSystemBarsDark(dark: Boolean) {
+        activity.runOnUiThread {
+            WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
             }
         }
     }

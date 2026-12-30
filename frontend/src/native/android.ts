@@ -93,6 +93,16 @@ export async function setKeepScreenOn(keepOn: boolean): Promise<void> {
   }
 }
 
+export function setSystemBarsDark(dark: boolean): void {
+  if (window.TripMakerAndroid?.setSystemBarsDark) {
+    try {
+      window.TripMakerAndroid.setSystemBarsDark(dark)
+    } catch {
+      // ignore
+    }
+  }
+}
+
 export async function openUri(uri: string): Promise<boolean> {
   if (window.TripMakerAndroid?.openUri) {
     try {
