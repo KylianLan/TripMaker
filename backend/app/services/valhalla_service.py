@@ -101,13 +101,26 @@ async def compute_route(
     waypoints: list[tuple[float, float]],
     transport_mode: str,
     avoid_polygons: list[dict[str, Any]] | None = None,
+    shaping_points: dict[int, list[tuple[float, float]]] | None = None,
 ) -> ValhallaRouteResult:
-    """Call Valhalla /route for ordered (lat, lng) waypoints."""
+    """Call Valhalla /route for ordered (lat, lng) waypoints with optional through shaping points."""
     if len(waypoints) < 2:
         raise ValhallaError("Au moins 2 points (départ et arrivée) sont requis pour calculer un itinéraire.", status_code=422)
 
     costing = VALHALLA_COSTING_MAP.get(transport_mode, "auto")
-    locations = [{"lat": float(lat), "lon": float(lng)} for lat, lng in waypoints]
+    locations: list[dict[str, Any]] = []
+    for idx, (lat, lng) in enumerate(waypoints):
+        locations.append({"lat": float(lat), "lon": float(lng), "type": "break"})
+        if shaping_points and idx in shaping_points and idx < len(waypoints) - 1:
+            for slat, slng in shaping_points[idx]:
+                locations.append(
+                    {
+                        "lat": float(slat),
+                        "lon": float(slng),
+                        "type": "through",
+                        "radius": 2000,
+                    }
+                )
 
     body: dict[str, Any] = {
         "locations": locations,

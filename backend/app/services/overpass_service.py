@@ -12,7 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.security import utc_now
 from app.models.poi import POI
-from app.services.geo_utils import SearchArea, point_in_any_polygon
+from app.services.geo_utils import (
+    SearchArea,
+    bearing_degrees,
+    haversine_meters,
+    point_in_any_polygon,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -199,6 +204,58 @@ def _score_poi(poi: POI, transport_mode: str) -> float:
     return score
 
 
+def _loop_sector_spread(
+    pois: list[tuple[float, POI]],
+    center_lat: float,
+    center_lng: float,
+    max_total: int = 30,
+) -> list[POI]:
+    """Spread candidate POIs evenly across 8 compass sectors (45° each) around the loop center."""
+    far_pois: list[tuple[float, POI]] = []
+    near_pois: list[tuple[float, POI]] = []
+    for score, poi in pois:
+        d = haversine_meters(center_lat, center_lng, float(poi.latitude), float(poi.longitude))
+        if d >= 1000.0:
+            far_pois.append((score, poi))
+        else:
+            near_pois.append((score, poi))
+
+    pool = far_pois if len(far_pois) >= min(max_total, 12) else pois
+    buckets: list[list[POI]] = [[] for _ in range(8)]
+    for _, poi in sorted(pool, key=lambda pair: pair[0], reverse=True):
+        brg = bearing_degrees(center_lat, center_lng, float(poi.latitude), float(poi.longitude))
+        sector = int(brg // 45.0) % 8
+        buckets[sector].append(poi)
+
+    selected: list[POI] = []
+    seen_ids: set[int] = set()
+    round_idx = 0
+    while len(selected) < max_total:
+        added_this_round = False
+        for sector in range(8):
+            if round_idx < len(buckets[sector]):
+                poi = buckets[sector][round_idx]
+                if poi.id not in seen_ids:
+                    selected.append(poi)
+                    seen_ids.add(poi.id)
+                    added_this_round = True
+                    if len(selected) >= max_total:
+                        return selected
+        if not added_this_round:
+            break
+        round_idx += 1
+
+    # Fill any remaining slots if far_pois ran short
+    if len(selected) < max_total and near_pois:
+        for _, poi in sorted(near_pois, key=lambda pair: pair[0], reverse=True):
+            if poi.id not in seen_ids:
+                selected.append(poi)
+                seen_ids.add(poi.id)
+                if len(selected) >= max_total:
+                    break
+    return selected
+
+
 def _spatial_spread(pois: list[tuple[float, POI]], bbox: list[float], max_total: int = 30) -> list[POI]:
     min_lng, min_lat, max_lng, max_lat = bbox
     lng_span = max(0.01, max_lng - min_lng)
@@ -278,4 +335,6 @@ async def fetch_candidate_pois(
 
     if not scored:
         return []
+    if area.is_loop:
+        return _loop_sector_spread(scored, area.center_lat, area.center_lng, max_total=max_candidates)
     return _spatial_spread(scored, area.bbox, max_total=max_candidates)

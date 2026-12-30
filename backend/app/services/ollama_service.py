@@ -10,7 +10,16 @@ import httpx
 from app.core.config import settings
 from app.core.gpu_queue import gpu_semaphore
 from app.schemas.llm_output import LLMAlternativeStopOutput, LLMStopChoice, LLMTripOutput
-from app.services.geo_utils import optimize_stop_order, tour_length_meters
+from app.services.geo_utils import (
+    LOOP_THRESHOLD_M,
+    bearing_degrees,
+    compass_direction_fr,
+    haversine_meters,
+    optimize_stop_order,
+    order_loop_stops,
+    select_loop_spread_candidates,
+    tour_length_meters,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -23,10 +32,11 @@ class TripSelectionResult:
     model_used: str
 
 
-def _target_stop_count(max_duration_minutes: int, transport_mode: str) -> int:
+def _target_stop_count(max_duration_minutes: int, transport_mode: str, is_loop: bool = False) -> int:
+    min_stops = 3 if is_loop else 2
     if transport_mode == "bike":
-        return max(2, min(6, max_duration_minutes // 60))
-    return max(2, min(8, max_duration_minutes // 50))
+        return max(min_stops, min(6, max_duration_minutes // 60))
+    return max(min_stops, min(8, max_duration_minutes // 50))
 
 
 def _default_story(poi: dict[str, Any]) -> str:
@@ -60,18 +70,26 @@ def _heuristic_trip_selection(
     transport_mode: str,
     max_duration_minutes: int,
 ) -> TripSelectionResult:
-    n_stops = min(len(candidates), _target_stop_count(max_duration_minutes, transport_mode))
-    chosen = candidates[:n_stops]
-    order = optimize_stop_order(
-        start,
-        [(float(c["latitude"]), float(c["longitude"])) for c in chosen],
-        end,
-    )
+    is_loop = haversine_meters(start[0], start[1], end[0], end[1]) < LOOP_THRESHOLD_M
+    n_stops = min(len(candidates), _target_stop_count(max_duration_minutes, transport_mode, is_loop=is_loop))
+    if is_loop:
+        chosen = select_loop_spread_candidates(candidates, start, n_stops)
+        order = order_loop_stops(
+            start,
+            [(float(c["latitude"]), float(c["longitude"])) for c in chosen],
+        )
+    else:
+        chosen = candidates[:n_stops]
+        order = optimize_stop_order(
+            start,
+            [(float(c["latitude"]), float(c["longitude"])) for c in chosen],
+            end,
+        )
     ordered = [chosen[i] for i in order]
     duration = 30 if transport_mode != "bike" else 20
 
     mode_fr = {"car": "voiture", "motorcycle": "moto", "bike": "vélo"}.get(transport_mode, transport_mode)
-    if start_label.strip().lower() == end_label.strip().lower():
+    if is_loop or start_label.strip().lower() == end_label.strip().lower():
         title = f"Boucle autour de {start_label}"
     else:
         title = f"Escapade {start_label} → {end_label}"
@@ -96,6 +114,7 @@ def _validate_and_order_selection(
     candidates: list[dict[str, Any]],
     start: tuple[float, float],
     end: tuple[float, float],
+    transport_mode: str = "car",
 ) -> list[LLMStopChoice]:
     by_id = {int(c["id"]): c for c in candidates}
     deduped: list[LLMStopChoice] = []
@@ -107,21 +126,46 @@ def _validate_and_order_selection(
     if not deduped:
         return []
 
+    is_loop = haversine_meters(start[0], start[1], end[0], end[1]) < LOOP_THRESHOLD_M
+    if is_loop and len(deduped) < 2 and len(candidates) >= 2:
+        desired = min(3, len(candidates))
+        duration = 30 if transport_mode != "bike" else 20
+        spread = select_loop_spread_candidates(candidates, start, desired)
+        for cand in spread:
+            cid = int(cand["id"])
+            if cid not in seen:
+                deduped.append(
+                    LLMStopChoice(
+                        poi_id=cid,
+                        ai_story=_default_story(cand),
+                        suggested_duration_minutes=duration,
+                    )
+                )
+                seen.add(cid)
+            if len(deduped) >= desired:
+                break
+
     if len(deduped) >= 2:
         pts = [(float(by_id[s.poi_id]["latitude"]), float(by_id[s.poi_id]["longitude"])) for s in deduped]
-        llm_len = tour_length_meters(start, pts, end)
-        opt_order = optimize_stop_order(start, pts, end)
-        opt_pts = [pts[i] for i in opt_order]
-        opt_len = tour_length_meters(start, opt_pts, end)
-        if opt_len > 0 and llm_len > 1.3 * opt_len:
-            logger.info("Reordering LLM stops with NN+2-opt (%.0fm -> %.0fm)", llm_len, opt_len)
+        if is_loop:
+            opt_order = order_loop_stops(start, pts)
             deduped = [deduped[i] for i in opt_order]
+        else:
+            llm_len = tour_length_meters(start, pts, end)
+            opt_order = optimize_stop_order(start, pts, end)
+            opt_pts = [pts[i] for i in opt_order]
+            opt_len = tour_length_meters(start, opt_pts, end)
+            if opt_len > 0 and llm_len > 1.3 * opt_len:
+                logger.info("Reordering LLM stops with NN+2-opt (%.0fm -> %.0fm)", llm_len, opt_len)
+                deduped = [deduped[i] for i in opt_order]
 
     return deduped
 
 
 def _build_prompt(
     candidates: list[dict[str, Any]],
+    start: tuple[float, float],
+    end: tuple[float, float],
     start_label: str,
     end_label: str,
     transport_mode: str,
@@ -130,16 +174,32 @@ def _build_prompt(
     n_stops: int,
 ) -> str:
     mode_fr = {"car": "voiture", "motorcycle": "moto", "bike": "vélo"}.get(transport_mode, transport_mode)
+    is_loop = haversine_meters(start[0], start[1], end[0], end[1]) < LOOP_THRESHOLD_M
     lines = []
     for c in candidates:
+        clat = float(c["latitude"])
+        clng = float(c["longitude"])
+        extra = ""
+        if is_loop:
+            brg = bearing_degrees(start[0], start[1], clat, clng)
+            dist_km = haversine_meters(start[0], start[1], clat, clng) / 1000.0
+            extra = f" | {compass_direction_fr(brg)}, {dist_km:.0f} km"
         lines.append(
             f"- poi_id={c['id']} | {c['name']} ({c['category']}) "
-            f"| lat={float(c['latitude']):.5f}, lng={float(c['longitude']):.5f}"
+            f"| lat={clat:.5f}, lng={clng:.5f}{extra}"
         )
     poi_block = "\n".join(lines)
+    loop_rule = ""
+    if is_loop:
+        loop_rule = (
+            "C'est une BOUCLE (départ et arrivée identiques) : choisis des étapes réparties dans des "
+            "directions différentes autour du départ afin de former un vrai circuit circulaire et "
+            "d'éviter de repasser par la même route à l'aller et au retour.\n"
+        )
     return (
         f"Tu es un guide touristique français expert en mini roadtrips.\n"
         f"Conçois un itinéraire en {mode_fr} de « {start_label} » à « {end_label} ».\n"
+        f"{loop_rule}"
         f"Contraintes : distance max {max_distance_km:.0f} km, durée totale max {max_duration_minutes} minutes.\n"
         f"Sélectionne environ {n_stops} étapes UNIQUEMENT parmi les POI réels ci-dessous, dans un ordre géographique logique.\n"
         f"N'invente aucun lieu et utilise les poi_id exacts.\n"
@@ -178,14 +238,17 @@ async def select_trip_stops(
     if not candidates:
         raise ValueError("Aucun point d'intérêt disponible pour composer ce voyage.")
 
-    n_stops = min(len(candidates), _target_stop_count(max_duration_minutes, transport_mode))
-    prompt = _build_prompt(candidates, start_label, end_label, transport_mode, max_distance_km, max_duration_minutes, n_stops)
+    is_loop = haversine_meters(start[0], start[1], end[0], end[1]) < LOOP_THRESHOLD_M
+    n_stops = min(len(candidates), _target_stop_count(max_duration_minutes, transport_mode, is_loop=is_loop))
+    prompt = _build_prompt(
+        candidates, start, end, start_label, end_label, transport_mode, max_distance_km, max_duration_minutes, n_stops
+    )
 
     try:
         raw = await _call_ollama_chat(prompt, LLMTripOutput.model_json_schema())
         content = (raw.get("message") or {}).get("content") or ""
         parsed = LLMTripOutput.model_validate(json.loads(content))
-        validated_stops = _validate_and_order_selection(parsed, candidates, start, end)
+        validated_stops = _validate_and_order_selection(parsed, candidates, start, end, transport_mode=transport_mode)
         if not validated_stops:
             raise ValueError("Le LLM n'a retourné aucun poi_id valide.")
         return TripSelectionResult(

@@ -18,9 +18,15 @@ from app.models.trip_avoid_zone import TripAvoidZone
 from app.models.trip_stop import TripStop
 from app.models.user import User
 from app.services.geo_utils import (
+    LOOP_THRESHOLD_M,
+    analyze_non_expressway_overlap,
+    angular_span_degrees,
+    bearing_degrees,
     compute_search_area,
     haversine_meters,
     normalize_and_validate_polygon,
+    offset_point_meters,
+    point_in_any_polygon,
     resolve_max_passengers,
 )
 from app.services.ollama_service import select_trip_stops
@@ -104,6 +110,123 @@ def _most_excentric_index(
     return best_idx
 
 
+def _choose_stop_to_drop(
+    start: tuple[float, float],
+    stops: list[dict[str, Any]],
+    end: tuple[float, float],
+    is_loop: bool,
+) -> int:
+    if not is_loop or len(stops) < 3:
+        return _most_excentric_index(start, stops, end)
+
+    best_idx: int | None = None
+    best_saving = -1.0
+    for i in range(len(stops)):
+        remaining = [(float(s["latitude"]), float(s["longitude"])) for j, s in enumerate(stops) if j != i]
+        if angular_span_degrees(start, remaining) < 60.0:
+            continue
+        prev_pt = start if i == 0 else (float(stops[i - 1]["latitude"]), float(stops[i - 1]["longitude"]))
+        cur_pt = (float(stops[i]["latitude"]), float(stops[i]["longitude"]))
+        next_pt = end if i == len(stops) - 1 else (float(stops[i + 1]["latitude"]), float(stops[i + 1]["longitude"]))
+        detour = (
+            haversine_meters(prev_pt[0], prev_pt[1], cur_pt[0], cur_pt[1])
+            + haversine_meters(cur_pt[0], cur_pt[1], next_pt[0], next_pt[1])
+            - haversine_meters(prev_pt[0], prev_pt[1], next_pt[0], next_pt[1])
+        )
+        if detour > best_saving:
+            best_saving = detour
+            best_idx = i
+
+    if best_idx is not None:
+        return best_idx
+    return _most_excentric_index(start, stops, end)
+
+
+async def _refine_loop_anti_overlap(
+    waypoints: list[tuple[float, float]],
+    transport_mode: str,
+    avoid_polygons: list[dict[str, Any]],
+    initial_route: ValhallaRouteResult,
+    max_distance_meters: int,
+    max_duration_seconds: int,
+    total_stop_seconds: int,
+) -> ValhallaRouteResult:
+    """If a loop retraces non-expressway roads, try lateral shaping points on the worst leg."""
+    analysis = analyze_non_expressway_overlap(initial_route.raw_response, waypoints)
+    if analysis.overlap_meters <= 1500.0 or analysis.worst_leg_index is None:
+        return initial_route
+
+    t_idx = analysis.worst_leg_index
+    if t_idx >= len(waypoints) - 1:
+        return initial_route
+
+    a = waypoints[t_idx]
+    b = waypoints[t_idx + 1]
+    mid = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+    chord_m = haversine_meters(a[0], a[1], b[0], b[1])
+    brg = bearing_degrees(a[0], a[1], b[0], b[1])
+    offset_m = max(2500.0, min(14000.0, chord_m * 0.30))
+
+    p_left = offset_point_meters(mid[0], mid[1], (brg - 90.0) % 360.0, offset_m)
+    p_right = offset_point_meters(mid[0], mid[1], (brg + 90.0) % 360.0, offset_m)
+
+    ref = analysis.overlap_midpoint
+    if ref is None:
+        others = [waypoints[i] for i in range(len(waypoints)) if i not in (t_idx, t_idx + 1)]
+        if others:
+            ref = (sum(p[0] for p in others) / len(others), sum(p[1] for p in others) / len(others))
+
+    candidates = [p_left, p_right]
+    if ref is not None:
+        candidates.sort(
+            key=lambda p: haversine_meters(p[0], p[1], ref[0], ref[1]),
+            reverse=True,
+        )
+
+    dist_cap = max(initial_route.total_distance_meters * 1.30, max_distance_meters * 1.15)
+    initial_total_dur = initial_route.total_duration_seconds + total_stop_seconds
+    dur_cap = max(initial_total_dur * 1.30, max_duration_seconds * 1.15)
+
+    best_route = initial_route
+    best_overlap = analysis.overlap_meters
+
+    for cand in candidates:
+        if avoid_polygons and point_in_any_polygon(cand[0], cand[1], avoid_polygons):
+            continue
+        try:
+            trial = await compute_route(
+                waypoints,
+                transport_mode,
+                avoid_polygons,
+                shaping_points={t_idx: [cand]},
+            )
+        except ValhallaError as exc:
+            logger.debug("Loop shaping candidate failed: %s", exc.message)
+            continue
+
+        trial_total_dur = trial.total_duration_seconds + total_stop_seconds
+        if trial.total_distance_meters > dist_cap or trial_total_dur > dur_cap:
+            continue
+
+        trial_analysis = analyze_non_expressway_overlap(trial.raw_response, waypoints)
+        improvement = analysis.overlap_meters - trial_analysis.overlap_meters
+        min_needed = min(800.0, analysis.overlap_meters * 0.25)
+        if trial_analysis.overlap_meters < best_overlap and improvement >= min_needed:
+            best_route = trial
+            best_overlap = trial_analysis.overlap_meters
+
+    if best_route is not initial_route:
+        logger.info(
+            "Loop anti-overlap shaping applied on leg %d: overlap %.0fm -> %.0fm, dist %.0fm -> %.0fm",
+            t_idx,
+            analysis.overlap_meters,
+            best_overlap,
+            initial_route.total_distance_meters,
+            best_route.total_distance_meters,
+        )
+    return best_route
+
+
 async def reroute_trip_in_db(
     db: AsyncSession,
     trip: Trip,
@@ -119,6 +242,19 @@ async def reroute_trip_in_db(
 
     avoid_polygons = [z.polygon_geojson for z in trip.avoid_zones]
     route = await compute_route(waypoints, trip.transport_mode, avoid_polygons)
+
+    is_loop = haversine_meters(waypoints[0][0], waypoints[0][1], waypoints[-1][0], waypoints[-1][1]) < LOOP_THRESHOLD_M
+    if is_loop:
+        total_stop_seconds = sum(int(s.suggested_duration_minutes) * 60 for s in stops)
+        route = await _refine_loop_anti_overlap(
+            waypoints=waypoints,
+            transport_mode=trip.transport_mode,
+            avoid_polygons=avoid_polygons,
+            initial_route=route,
+            max_distance_meters=trip.max_distance_meters,
+            max_duration_seconds=trip.max_duration_seconds,
+            total_stop_seconds=total_stop_seconds,
+        )
 
     trip.total_distance_meters = route.total_distance_meters
     trip.total_duration_seconds = route.total_duration_seconds
@@ -267,9 +403,14 @@ async def run_trip_generation(job_id: str) -> None:
                 over_dist = route.total_distance_meters > max_distance_meters
                 over_dur = (route.total_duration_seconds + total_stop_seconds) > max_duration_seconds
                 if (over_dist or over_dur) and len(selected_stops) > 1:
-                    drop_idx = _most_excentric_index(start_pt, selected_stops, end_pt)
+                    if area.is_loop and len(selected_stops) == 2:
+                        severely_over_dist = route.total_distance_meters > max_distance_meters * 1.25
+                        severely_over_dur = (route.total_duration_seconds + total_stop_seconds) > max_duration_seconds * 1.25
+                        if not (severely_over_dist or severely_over_dur):
+                            break
+                    drop_idx = _choose_stop_to_drop(start_pt, selected_stops, end_pt, area.is_loop)
                     logger.info(
-                        "Dropping most excentric stop '%s' to meet bounds (dist=%dm/%dm, dur=%ds/%ds)",
+                        "Dropping stop '%s' to meet bounds (dist=%dm/%dm, dur=%ds/%ds)",
                         selected_stops[drop_idx]["name"],
                         route.total_distance_meters,
                         max_distance_meters,
@@ -286,6 +427,19 @@ async def run_trip_generation(job_id: str) -> None:
                 await db.rollback()
                 return
             total_stop_seconds = sum(int(s["suggested_duration_minutes"]) * 60 for s in selected_stops)
+            if area.is_loop:
+                final_waypoints = (
+                    [start_pt] + [(float(s["latitude"]), float(s["longitude"])) for s in selected_stops] + [end_pt]
+                )
+                route = await _refine_loop_anti_overlap(
+                    waypoints=final_waypoints,
+                    transport_mode=transport_mode,
+                    avoid_polygons=avoid_polygons,
+                    initial_route=route,
+                    max_distance_meters=max_distance_meters,
+                    max_duration_seconds=max_duration_seconds,
+                    total_stop_seconds=total_stop_seconds,
+                )
             scheduled_end_at = departure_at + timedelta(seconds=route.total_duration_seconds + total_stop_seconds)
 
             trip = Trip(
