@@ -118,11 +118,18 @@ def test_slugify():
     assert slugify("Boucle des Volcans d'Auvergne !") == "boucle-des-volcans-d-auvergne"
 
 
-def test_compute_search_area_loop_radius_uses_quarter_distance():
+def test_compute_search_area_loop_radius():
     area = compute_search_area(49.29, 0.98, 49.29, 0.98, max_distance_km=80, max_duration_minutes=240, transport_mode="car")
     assert area.is_loop is True
-    # d_eff = min(80, 60 * (195/60)) = 80 -> radius = 80 / 4 = 20 km
-    assert area.radius_m == pytest.approx(20000.0, abs=10.0)
+    # d_eff = min(80, 60 * (195/60)) = 80 -> radius = 80 / 3.2 = 25 km
+    assert area.radius_m == pytest.approx(25000.0, abs=10.0)
+
+    big_area = compute_search_area(
+        49.287, 1.011, 49.287, 1.011, max_distance_km=350, max_duration_minutes=600, transport_mode="car"
+    )
+    assert big_area.is_loop is True
+    # d_eff = min(350, 60 * (555/60)) = 350 -> radius = 350 / 3.2 = 109.375 km (<= 120 km cap)
+    assert big_area.radius_m == pytest.approx(109375.0, abs=10.0)
 
 
 def test_select_loop_spread_candidates_distinct_bearings():

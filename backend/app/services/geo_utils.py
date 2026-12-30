@@ -10,7 +10,7 @@ from shapely.geometry import Point, Polygon, shape
 
 EARTH_RADIUS_M = 6371000.0
 LOOP_THRESHOLD_M = 200.0
-MAX_SEARCH_RADIUS_KM = 60.0
+MAX_SEARCH_RADIUS_KM = 120.0
 
 TRANSPORT_AVG_SPEED_KMH: dict[str, float] = {
     "car": 60.0,
@@ -217,7 +217,7 @@ def compute_search_area(
     mid_lng = (start_lng + end_lng) / 2.0
 
     if is_loop:
-        radius_km = min(MAX_SEARCH_RADIUS_KM, max(3.0, d_eff_km / 4.0))
+        radius_km = min(MAX_SEARCH_RADIUS_KM, max(3.0, d_eff_km / 3.2))
         radius_m = radius_km * 1000.0
         bbox = pad_bbox_km([mid_lng, mid_lat, mid_lng, mid_lat], radius_km)
         return SearchArea(

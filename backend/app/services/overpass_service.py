@@ -24,6 +24,19 @@ logger = logging.getLogger(__name__)
 POI_CACHE_TTL_DAYS = 7
 MIN_FRESH_CACHE_POIS = 25
 MIN_THEME_CACHE_POIS = 10
+MIN_PER_THEME_CACHE_POIS = 6
+
+THEME_PRIMARY_CATEGORIES: dict[str, set[str]] = {
+    "forest": {"forest", "nature_reserve"},
+    "countryside": {"village", "hamlet", "manor"},
+    "big_cities": {"city", "museum", "cathedral"},
+    "small_towns": {"town", "abbey"},
+    "villages": {"village", "hamlet"},
+    "sea": {"beach", "cliff", "cape", "bay", "lighthouse", "marina"},
+    "mountains": {"peak", "ridge", "volcano", "gorge", "saddle", "mountain_pass"},
+    "heritage": {"castle", "monument", "ruins", "archaeological_site", "manor", "fort", "abbey", "cathedral", "memorial", "museum"},
+    "lakes_rivers": {"lake", "waterfall", "spring", "gorge"},
+}
 
 THEME_LABELS_FR: dict[str, str] = {
     "forest": "Forêt",
@@ -188,6 +201,7 @@ def _build_overpass_query(
     bbox: list[float],
     include_villages_only: bool = False,
     themes: list[str] | None = None,
+    theme_only: bool = False,
 ) -> str:
     min_lng, min_lat, max_lng, max_lat = bbox
     bb = f"{min_lat:.5f},{min_lng:.5f},{max_lat:.5f},{max_lng:.5f}"
@@ -199,6 +213,17 @@ def _build_overpass_query(
             f");\n"
             f"out center tags 80;"
         )
+    if theme_only and themes:
+        clauses = _theme_overpass_clauses(bb, themes)
+        if clauses:
+            body = "\n".join(clauses)
+            return (
+                f"[out:json][timeout:60];\n"
+                f"(\n"
+                f"{body}\n"
+                f");\n"
+                f"out center tags 120;"
+            )
     base_clauses = [
         f'  nwr["tourism"~"^(viewpoint|attraction|museum)$"]["name"]({bb});',
         f'  nwr["historic"~"^(castle|monument|ruins|archaeological_site|manor|fort)$"]["name"]({bb});',
@@ -399,6 +424,52 @@ def _spatial_spread(pois: list[tuple[float, POI]], bbox: list[float], max_total:
     return selected
 
 
+def _select_balanced_candidates(
+    scored: list[tuple[float, POI]],
+    area: SearchArea,
+    active_themes: list[str],
+    max_candidates: int,
+) -> list[POI]:
+    if not scored:
+        return []
+    if not active_themes:
+        if area.is_loop:
+            return _loop_sector_spread(scored, area.center_lat, area.center_lng, max_total=max_candidates)
+        return _spatial_spread(scored, area.bbox, max_total=max_candidates)
+
+    quota = max(4, min(10, max_candidates // (len(active_themes) + 1)))
+    reserved: list[POI] = []
+    seen_ids: set[int] = set()
+    sorted_scored = sorted(scored, key=lambda pair: pair[0], reverse=True)
+
+    for theme in active_themes:
+        primary_cats = THEME_PRIMARY_CATEGORIES.get(theme, set())
+        picked = 0
+        for _, poi in sorted_scored:
+            if poi.id in seen_ids or poi.category not in primary_cats:
+                continue
+            reserved.append(poi)
+            seen_ids.add(poi.id)
+            picked += 1
+            if picked >= quota or len(reserved) >= max_candidates:
+                break
+        if len(reserved) >= max_candidates:
+            return reserved[:max_candidates]
+
+    remaining_slots = max_candidates - len(reserved)
+    if remaining_slots <= 0:
+        return reserved[:max_candidates]
+
+    remaining_scored = [(score, poi) for score, poi in scored if poi.id not in seen_ids]
+    if remaining_scored:
+        if area.is_loop:
+            extra = _loop_sector_spread(remaining_scored, area.center_lat, area.center_lng, max_total=remaining_slots)
+        else:
+            extra = _spatial_spread(remaining_scored, area.bbox, max_total=remaining_slots)
+        reserved.extend(extra)
+    return reserved[:max_candidates]
+
+
 async def fetch_candidate_pois(
     db: AsyncSession,
     area: SearchArea,
@@ -420,31 +491,51 @@ async def fetch_candidate_pois(
         POI.cached_at >= fresh_cutoff,
     )
     cached_pois = list((await db.execute(cached_stmt)).scalars().all())
+    refreshed = False
 
-    need_overpass = len(cached_pois) < MIN_FRESH_CACHE_POIS
-    if not need_overpass and active_themes:
-        wanted_cats: set[str] = set()
-        for t in active_themes:
-            wanted_cats.update(THEME_CATEGORIES[t])
-        theme_matches = sum(1 for p in cached_pois if p.category in wanted_cats)
-        if theme_matches < MIN_THEME_CACHE_POIS:
-            need_overpass = True
-
-    if need_overpass:
+    if len(cached_pois) < MIN_FRESH_CACHE_POIS:
         elements = await _query_overpass_mirrors(_build_overpass_query(area.bbox, themes=active_themes or None))
         if len(elements) < 5:
             villages = await _query_overpass_mirrors(_build_overpass_query(area.bbox, include_villages_only=True))
             elements = elements + villages
         if elements:
             await _upsert_overpass_elements(db, elements)
-            # Re-read all POIs in bbox
-            all_stmt = select(POI).where(
-                POI.latitude >= Decimal(f"{min_lat:.7f}"),
-                POI.latitude <= Decimal(f"{max_lat:.7f}"),
-                POI.longitude >= Decimal(f"{min_lng:.7f}"),
-                POI.longitude <= Decimal(f"{max_lng:.7f}"),
+            refreshed = True
+
+    if refreshed:
+        all_stmt = select(POI).where(
+            POI.latitude >= Decimal(f"{min_lat:.7f}"),
+            POI.latitude <= Decimal(f"{max_lat:.7f}"),
+            POI.longitude >= Decimal(f"{min_lng:.7f}"),
+            POI.longitude <= Decimal(f"{max_lng:.7f}"),
+        )
+        cached_pois = list((await db.execute(all_stmt)).scalars().all())
+
+    if active_themes:
+        missing_themes: list[str] = []
+        for t in active_themes:
+            primary_cats = THEME_PRIMARY_CATEGORIES.get(t, set())
+            count = sum(
+                1
+                for p in cached_pois
+                if p.category in primary_cats and area.contains(float(p.latitude), float(p.longitude))
             )
-            cached_pois = list((await db.execute(all_stmt)).scalars().all())
+            if count < MIN_PER_THEME_CACHE_POIS:
+                missing_themes.append(t)
+
+        if missing_themes:
+            theme_elements = await _query_overpass_mirrors(
+                _build_overpass_query(area.bbox, themes=missing_themes, theme_only=True)
+            )
+            if theme_elements:
+                await _upsert_overpass_elements(db, theme_elements)
+                all_stmt = select(POI).where(
+                    POI.latitude >= Decimal(f"{min_lat:.7f}"),
+                    POI.latitude <= Decimal(f"{max_lat:.7f}"),
+                    POI.longitude >= Decimal(f"{min_lng:.7f}"),
+                    POI.longitude <= Decimal(f"{max_lng:.7f}"),
+                )
+                cached_pois = list((await db.execute(all_stmt)).scalars().all())
 
     excluded = exclude_poi_ids or set()
     scored: list[tuple[float, POI]] = []
@@ -459,8 +550,4 @@ async def fetch_candidate_pois(
             continue
         scored.append((_score_poi(poi, transport_mode, themes=active_themes or None), poi))
 
-    if not scored:
-        return []
-    if area.is_loop:
-        return _loop_sector_spread(scored, area.center_lat, area.center_lng, max_total=max_candidates)
-    return _spatial_spread(scored, area.bbox, max_total=max_candidates)
+    return _select_balanced_candidates(scored, area, active_themes, max_candidates)
