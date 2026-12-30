@@ -2,6 +2,7 @@ import { api } from './client'
 import type {
   GenerateTripPayload,
   GenerationJob,
+  GenerationJobItem,
   NavigationBundle,
   PastRecapResponse,
   TransportMode,
@@ -56,6 +57,31 @@ export const tripsApi = {
       trip_id: raw.trip_id != null ? Number(raw.trip_id) : null,
       error_message: raw.error_message ? String(raw.error_message) : null,
     }
+  },
+
+  async listGenerationJobs(): Promise<GenerationJobItem[]> {
+    const { data } = await api.get<unknown>('/trips/generation-jobs')
+    const unwrapped = unwrapData<GenerationJobItem[]>(data)
+    return Array.isArray(unwrapped) ? unwrapped : []
+  },
+
+  async retryGenerationJob(jobId: string): Promise<GenerationJob> {
+    const { data } = await api.post<unknown>(`/trips/generation-jobs/${encodeURIComponent(jobId)}/retry`)
+    const raw = unwrapData<Record<string, unknown>>(data)
+    const id = String(raw.id ?? raw.job_id ?? '')
+    return {
+      id,
+      job_id: id,
+      status: (raw.status as GenerationJob['status']) ?? 'queued',
+      progress: typeof raw.progress === 'number' ? raw.progress : 5,
+      message: raw.message ? String(raw.message) : null,
+      trip_id: raw.trip_id != null ? Number(raw.trip_id) : null,
+      error_message: raw.error_message ? String(raw.error_message) : null,
+    }
+  },
+
+  async deleteGenerationJob(jobId: string): Promise<void> {
+    await api.delete(`/trips/generation-jobs/${encodeURIComponent(jobId)}`)
   },
 
   async update(

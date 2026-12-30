@@ -5,6 +5,9 @@ import { invitationsApi } from '@/api/invitations'
 import { avoidZonesApi } from '@/api/avoidZones'
 import type {
   AvoidZoneInput,
+  GenerateTripPayload,
+  GenerationJob,
+  GenerationJobItem,
   PastRecapResponse,
   PendingTripInvitation,
   TransportMode,
@@ -15,6 +18,8 @@ import { extractApiError } from '@/utils/errors'
 
 export const useTripsStore = defineStore('trips', () => {
   const trips = ref<TripSummary[]>([])
+  const generationJobs = ref<GenerationJobItem[]>([])
+  const draftGenerate = ref<{ payload: Partial<GenerateTripPayload>; replaceFailedJobId?: string } | null>(null)
   const pendingInvitations = ref<PendingTripInvitation[]>([])
   const currentTrip = ref<TripDetail | null>(null)
   const pastRecap = ref<PastRecapResponse | null>(null)
@@ -27,12 +32,14 @@ export const useTripsStore = defineStore('trips', () => {
     loading.value = true
     error.value = null
     try {
-      const [list, invites] = await Promise.all([
+      const [list, invites, jobs] = await Promise.all([
         tripsApi.list(),
         invitationsApi.listPending(),
+        tripsApi.listGenerationJobs().catch(() => generationJobs.value),
       ])
       trips.value = list
       pendingInvitations.value = invites
+      generationJobs.value = jobs
       isOfflineMode.value = false
       return list
     } catch (err) {
@@ -46,6 +53,34 @@ export const useTripsStore = defineStore('trips', () => {
     } finally {
       loading.value = false
     }
+  }
+
+  async function fetchGenerationJobs(): Promise<GenerationJobItem[]> {
+    const jobs = await tripsApi.listGenerationJobs()
+    generationJobs.value = jobs
+    return jobs
+  }
+
+  async function retryGenerationJob(jobId: string): Promise<GenerationJob> {
+    const job = await tripsApi.retryGenerationJob(jobId)
+    await fetchGenerationJobs().catch(() => undefined)
+    return job
+  }
+
+  async function dismissGenerationJob(jobId: string): Promise<void> {
+    await tripsApi.deleteGenerationJob(jobId)
+    generationJobs.value = generationJobs.value.filter((j) => j.job_id !== jobId)
+  }
+
+  function prepareEditFailedJob(job: GenerationJobItem): void {
+    draftGenerate.value = {
+      payload: job.request_payload ?? {},
+      replaceFailedJobId: job.job_id,
+    }
+  }
+
+  function clearDraftGenerate(): void {
+    draftGenerate.value = null
   }
 
   async function fetchTrip(id: number): Promise<TripDetail> {
@@ -154,6 +189,8 @@ export const useTripsStore = defineStore('trips', () => {
 
   return {
     trips,
+    generationJobs,
+    draftGenerate,
     pendingInvitations,
     currentTrip,
     pastRecap,
@@ -162,6 +199,11 @@ export const useTripsStore = defineStore('trips', () => {
     isOfflineMode,
     error,
     fetchTrips,
+    fetchGenerationJobs,
+    retryGenerationJob,
+    dismissGenerationJob,
+    prepareEditFailedJob,
+    clearDraftGenerate,
     fetchTrip,
     updateTrip,
     completeTrip,

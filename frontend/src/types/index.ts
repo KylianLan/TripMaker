@@ -207,6 +207,24 @@ export interface GenerationJob {
   error_message?: string | null
 }
 
+export interface GenerationJobItem {
+  job_id: string
+  status: GenerationJobStatus
+  message: string
+  progress: number
+  trip_id?: number | null
+  error_message?: string | null
+  transport_mode: TransportMode
+  start_label: string
+  end_label: string
+  max_distance_km: number
+  max_duration_minutes: number
+  request_payload: Partial<GenerateTripPayload> & Record<string, unknown>
+  created_at: string
+  started_at?: string | null
+  completed_at?: string | null
+}
+
 export interface GenerationSseEvent {
   status: GenerationJobStatus
   message?: string

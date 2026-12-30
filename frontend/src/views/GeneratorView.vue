@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { AlertCircle, Plus, Repeat, ShieldAlert, Trash2 } from 'lucide-vue-next'
 import AppButton from '@/components/common/AppButton.vue'
@@ -13,6 +13,7 @@ import { useTripStream } from '@/composables/useTripStream'
 import { generateTripSchema } from '@/schemas/trip'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
+import { useTripsStore } from '@/stores/trips'
 import type { AvoidZone, AvoidZoneInput, GeoPlace, TransportMode } from '@/types'
 import { extractApiError } from '@/utils/errors'
 import { AVOID_REASON_COLORS, AVOID_REASON_LABELS, formatDurationMinutes } from '@/utils/format'
@@ -20,6 +21,7 @@ import { AVOID_REASON_COLORS, AVOID_REASON_LABELS, formatDurationMinutes } from 
 const router = useRouter()
 const auth = useAuthStore()
 const settings = useSettingsStore()
+const tripsStore = useTripsStore()
 const stream = useTripStream()
 
 const mode = ref<TransportMode>('car')
@@ -36,6 +38,64 @@ const showZoneModal = ref(false)
 const submitting = ref(false)
 const formError = ref<string | null>(null)
 const activeJob = ref(false)
+const currentJobId = ref<string | null>(null)
+const replaceFailedJobId = ref<string | null>(null)
+
+function applyDraftFromStore(): void {
+  const draft = tripsStore.draftGenerate
+  if (!draft) return
+  const p = draft.payload
+  if (p.transport_mode === 'car' || p.transport_mode === 'motorcycle' || p.transport_mode === 'bike') {
+    mode.value = p.transport_mode
+  }
+  if (typeof p.car_capacity === 'number') {
+    carCapacity.value = p.car_capacity
+  }
+  if (p.start && typeof p.start.latitude === 'number' && typeof p.start.longitude === 'number') {
+    startPlace.value = {
+      label: p.start.label ?? '',
+      latitude: p.start.latitude,
+      longitude: p.start.longitude,
+    }
+  }
+  if (p.end && typeof p.end.latitude === 'number' && typeof p.end.longitude === 'number') {
+    const endGeo: GeoPlace = {
+      label: p.end.label ?? '',
+      latitude: p.end.latitude,
+      longitude: p.end.longitude,
+    }
+    const sameCoords =
+      startPlace.value &&
+      Math.abs(startPlace.value.latitude - endGeo.latitude) < 1e-4 &&
+      Math.abs(startPlace.value.longitude - endGeo.longitude) < 1e-4
+    isLoop.value = Boolean(sameCoords || (startPlace.value && startPlace.value.label === endGeo.label))
+    endPlace.value = endGeo
+  }
+  if (typeof p.max_distance_km === 'number') {
+    maxDistanceKm.value = Math.round(p.max_distance_km)
+  }
+  if (typeof p.max_duration_minutes === 'number') {
+    maxDurationMinutes.value = Math.round(p.max_duration_minutes)
+  }
+  if (Array.isArray(p.avoid_zones)) {
+    avoidZones.value = p.avoid_zones.map((z) => ({ ...z }))
+  }
+  replaceFailedJobId.value = draft.replaceFailedJobId ?? null
+  activeJob.value = false
+  formError.value = null
+  tripsStore.clearDraftGenerate()
+}
+
+onMounted(() => {
+  applyDraftFromStore()
+})
+
+watch(
+  () => tripsStore.draftGenerate,
+  (val) => {
+    if (val) applyDraftFromStore()
+  },
+)
 
 watch([isLoop, startPlace], ([loop, start]) => {
   if (loop) {
@@ -75,14 +135,24 @@ async function handleGenerate(): Promise<void> {
   submitting.value = true
   try {
     const job = await tripsApi.generate(parsed.data)
+    if (replaceFailedJobId.value) {
+      const oldId = replaceFailedJobId.value
+      replaceFailedJobId.value = null
+      void tripsStore.dismissGenerationJob(oldId).catch(() => undefined)
+    }
+    currentJobId.value = job.id
+    void tripsStore.fetchGenerationJobs().catch(() => undefined)
     activeJob.value = true
     void stream.start(job.id, {
       onCompleted: (tripId) => {
+        currentJobId.value = null
+        void tripsStore.fetchGenerationJobs().catch(() => undefined)
         settings.notify('Votre itinéraire est prêt.', 'success')
         void router.replace(`/trips/${tripId}`)
       },
       onFailed: (msg) => {
         formError.value = msg
+        void tripsStore.fetchGenerationJobs().catch(() => undefined)
       },
     })
   } catch (err) {
@@ -97,9 +167,24 @@ function handleCancelStream(): void {
   activeJob.value = false
 }
 
+function handleBackground(): void {
+  stream.stop()
+  activeJob.value = false
+  void router.push('/')
+}
+
+function handleGoTrips(): void {
+  stream.stop()
+  activeJob.value = false
+  void router.push('/')
+}
+
 function handleRetry(): void {
   stream.stop()
   activeJob.value = false
+  if (currentJobId.value) {
+    replaceFailedJobId.value = currentJobId.value
+  }
 }
 
 const existingZonesForEditor = (): AvoidZone[] =>
@@ -121,6 +206,8 @@ const existingZonesForEditor = (): AvoidZone[] =>
       :using-polling="stream.usingPolling.value"
       @cancel="handleCancelStream"
       @retry="handleRetry"
+      @background="handleBackground"
+      @go-trips="handleGoTrips"
     />
 
     <form v-else class="gen-form" @submit.prevent="handleGenerate">

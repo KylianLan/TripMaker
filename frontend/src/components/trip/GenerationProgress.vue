@@ -15,6 +15,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   cancel: []
   retry: []
+  background: []
+  goTrips: []
 }>()
 
 const steps: { key: GenerationJobStatus; label: string; desc: string }[] = [
@@ -81,12 +83,21 @@ const activeIndex = computed(() => {
       <span>{{ error || 'La génération a été interrompue.' }}</span>
     </div>
 
+    <p v-else-if="status !== 'completed'" class="bg-hint">
+      Vous pouvez quitter cette page, la création continue en arrière-plan dans vos voyages.
+    </p>
+
     <div class="progress-actions">
-      <AppButton v-if="status === 'failed'" variant="primary" @click="emit('retry')">
-        Modifier les paramètres
-      </AppButton>
-      <AppButton v-else variant="secondary" @click="emit('cancel')">
-        Annuler le suivi
+      <template v-if="status === 'failed'">
+        <AppButton variant="secondary" @click="emit('goTrips')">
+          Retour aux voyages
+        </AppButton>
+        <AppButton variant="primary" @click="emit('retry')">
+          Modifier les paramètres
+        </AppButton>
+      </template>
+      <AppButton v-else variant="secondary" @click="emit('background')">
+        Voir dans mes voyages
       </AppButton>
     </div>
   </div>
@@ -201,9 +212,17 @@ const activeIndex = computed(() => {
   color: var(--text-muted);
 }
 
+.bg-hint {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
 .progress-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 8px;
   padding-top: 4px;
 }
 
