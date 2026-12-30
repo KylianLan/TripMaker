@@ -59,11 +59,11 @@ async function handleSave(): Promise<void> {
         v-model="urlInput"
         type="url"
         class="input tabular"
-        placeholder="https://tripmaker.exemple.fr"
+        placeholder="https://tripmaker.photofilter.fr"
         autocomplete="url"
       />
       <p class="field-hint">
-        Laisser vide sur la version web pour utiliser l’adresse courante (<span class="tabular">/api/v1</span>).
+        Sur mobile, renseignez l’URL complète (ex. <span class="tabular">https://tripmaker.photofilter.fr</span>). Laisser vide uniquement sur la version web (<span class="tabular">/api/v1</span>).
       </p>
     </div>
 

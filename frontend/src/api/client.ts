@@ -1,4 +1,5 @@
 import axios, { type AxiosInstance } from 'axios'
+import { isTauri } from '@/utils/platform'
 
 const TOKEN_KEY = 'tm_auth_token'
 const SERVER_OVERRIDE_KEY = 'tm_server_url_override'
@@ -91,16 +92,24 @@ export function getCurrentServerOrigin(): string {
 }
 
 export async function probeServerHealth(origin: string, timeoutMs = 2500): Promise<boolean> {
+  const cleanOrigin = normalizeBaseUrl(origin)
+  if (!cleanOrigin && isTauri()) {
+    return false
+  }
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const url = `${buildApiBaseUrl(origin)}/health`
+    const url = `${buildApiBaseUrl(cleanOrigin)}/health`
     const res = await fetch(url, {
       method: 'GET',
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     })
-    return res.ok
+    if (!res.ok) return false
+    const contentType = res.headers.get('content-type') ?? ''
+    if (!contentType.includes('application/json')) return false
+    const data = (await res.json()) as { status?: string } | null
+    return data?.status === 'ok'
   } catch {
     return false
   } finally {

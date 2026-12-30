@@ -31,8 +31,8 @@ async function bootstrap(): Promise<void> {
     },
   })
 
-  await resolveApiBaseUrl()
-  settings.activeServerUrl = settings.serverOverride || settings.activeServerUrl
+  const resolvedUrl = await resolveApiBaseUrl()
+  settings.activeServerUrl = settings.serverOverride || resolvedUrl
 
   app.use(router)
   app.mount('#app')
