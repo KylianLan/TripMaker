@@ -48,7 +48,7 @@ else
   echo "[start-all] MariaDB already running (pid $(cat "$PID_DIR/mariadb.pid"))."
 fi
 
-# 2. Ollama user-space instance (CPU, 127.0.0.1:11434)
+# 2. Ollama user-space instance (GPU/Vulkan offload if available, 127.0.0.1:11434)
 if ! is_running "$PID_DIR/ollama.pid"; then
   if [[ -x "$BIN_DIR/ollama" ]]; then
     echo "[start-all] Starting Ollama on 127.0.0.1:11434..."
@@ -56,6 +56,9 @@ if ! is_running "$PID_DIR/ollama.pid"; then
     OLLAMA_MODELS="$RUNTIME_DIR/ollama-models" \
     OLLAMA_NUM_PARALLEL=1 \
     OLLAMA_MAX_LOADED_MODELS=1 \
+    OLLAMA_FLASH_ATTENTION=1 \
+    OLLAMA_KV_CACHE_TYPE=q8_0 \
+    LLAMA_ARG_FIT_TARGET=420 \
     setsid nohup "$BIN_DIR/ollama" serve \
       </dev/null >"$LOG_DIR/ollama.log" 2>&1 &
     echo $! > "$PID_DIR/ollama.pid"
