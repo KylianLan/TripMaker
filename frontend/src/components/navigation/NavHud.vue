@@ -193,8 +193,10 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
   flex-shrink: 0;
 }
 
-.hud-close:hover {
-  color: var(--nav-text);
+@media (hover: hover) and (pointer: fine) {
+  .hud-close:hover {
+    color: var(--nav-text);
+  }
 }
 
 .hud-alert {

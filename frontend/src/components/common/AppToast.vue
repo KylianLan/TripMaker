@@ -104,7 +104,9 @@ const settings = useSettingsStore()
   display: inline-flex;
 }
 
-.toast-close:hover {
-  opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+  .toast-close:hover {
+    opacity: 1;
+  }
 }
 </style>

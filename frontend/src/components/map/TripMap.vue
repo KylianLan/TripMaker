@@ -640,11 +640,14 @@ defineExpose({
   transition: color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
 }
 
-.map-ctrl-btn:hover {
-  background: var(--surface-raised);
+@media (hover: hover) and (pointer: fine) {
+  .map-ctrl-btn:hover {
+    background: var(--surface-raised);
+  }
 }
 
 .map-ctrl-btn:active {
+  background: var(--surface-raised);
   transform: scale(0.97);
 }
 
@@ -658,7 +661,13 @@ defineExpose({
   color: var(--nav-text);
 }
 
-.map-controls-dark .map-ctrl-btn:hover {
+@media (hover: hover) and (pointer: fine) {
+  .map-controls-dark .map-ctrl-btn:hover {
+    background: var(--nav-raised);
+  }
+}
+
+.map-controls-dark .map-ctrl-btn:active {
   background: var(--nav-raised);
 }
 

@@ -165,8 +165,10 @@ function goBack(): void {
   justify-content: center;
 }
 
-.back-btn:hover {
-  background: var(--surface-raised);
+@media (hover: hover) and (pointer: fine) {
+  .back-btn:hover {
+    background: var(--surface-raised);
+  }
 }
 
 .topbar-title {
@@ -284,9 +286,11 @@ function goBack(): void {
     transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
   }
 
-  .rail-link:hover {
-    background: var(--surface-raised);
-    color: var(--text);
+  @media (hover: hover) and (pointer: fine) {
+    .rail-link:hover {
+      background: var(--surface-raised);
+      color: var(--text);
+    }
   }
 
   .rail-link.active {

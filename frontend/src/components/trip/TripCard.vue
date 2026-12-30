@@ -97,9 +97,11 @@ withDefaults(
     transform var(--t-fast) var(--ease);
 }
 
-.trip-card:hover {
-  border-color: var(--border-strong);
-  text-decoration: none;
+@media (hover: hover) and (pointer: fine) {
+  .trip-card:hover {
+    border-color: var(--border-strong);
+    text-decoration: none;
+  }
 }
 
 .trip-card:active {

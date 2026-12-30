@@ -686,9 +686,11 @@ onMounted(() => {
   justify-content: center;
 }
 
-.mini-danger:hover {
-  color: var(--danger);
-  background: var(--danger-soft);
+@media (hover: hover) and (pointer: fine) {
+  .mini-danger:hover {
+    color: var(--danger);
+    background: var(--danger-soft);
+  }
 }
 
 .member-row {

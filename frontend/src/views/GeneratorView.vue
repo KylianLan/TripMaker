@@ -432,9 +432,11 @@ const existingZonesForEditor = (): AvoidZone[] =>
   justify-content: center;
 }
 
-.zone-del:hover {
-  background: var(--danger-soft);
-  color: var(--danger);
+@media (hover: hover) and (pointer: fine) {
+  .zone-del:hover {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
 }
 
 .empty-zones {

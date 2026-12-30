@@ -140,18 +140,22 @@ onUnmounted(() => {
   justify-content: center;
 }
 
-.modal-close:hover {
-  background: var(--surface-raised);
-  color: var(--text);
+@media (hover: hover) and (pointer: fine) {
+  .modal-close:hover {
+    background: var(--surface-raised);
+    color: var(--text);
+  }
 }
 
 .modal-dark .modal-close {
   color: var(--nav-muted);
 }
 
-.modal-dark .modal-close:hover {
-  background: var(--nav-raised);
-  color: var(--nav-text);
+@media (hover: hover) and (pointer: fine) {
+  .modal-dark .modal-close:hover {
+    background: var(--nav-raised);
+    color: var(--nav-text);
+  }
 }
 
 .modal-body {

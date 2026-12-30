@@ -220,10 +220,12 @@ function handleBlur(): void {
   justify-content: center;
 }
 
-.gps-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--accent-soft);
+@media (hover: hover) and (pointer: fine) {
+  .gps-btn:hover:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
 }
 
 .dropdown {
@@ -256,8 +258,10 @@ function handleBlur(): void {
   color: var(--text);
 }
 
-.dropdown-item:hover {
-  background: var(--surface-raised);
+@media (hover: hover) and (pointer: fine) {
+  .dropdown-item:hover {
+    background: var(--surface-raised);
+  }
 }
 
 .item-icon {

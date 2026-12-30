@@ -81,8 +81,14 @@ withDefaults(
   color: var(--accent-text);
 }
 
-.btn-primary:hover:not(:disabled) {
+.btn-primary:active:not(:disabled) {
   background: var(--accent-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
 }
 
 .btn-secondary {
@@ -91,9 +97,16 @@ withDefaults(
   border-color: var(--border);
 }
 
-.btn-secondary:hover:not(:disabled) {
+.btn-secondary:active:not(:disabled) {
   border-color: var(--border-strong);
   background: #e7dfd2;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-secondary:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    background: #e7dfd2;
+  }
 }
 
 .btn-ghost {
@@ -101,9 +114,16 @@ withDefaults(
   color: var(--text-secondary);
 }
 
-.btn-ghost:hover:not(:disabled) {
+.btn-ghost:active:not(:disabled) {
   background: var(--surface-raised);
   color: var(--text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--surface-raised);
+    color: var(--text);
+  }
 }
 
 .btn-danger {
@@ -112,8 +132,14 @@ withDefaults(
   border-color: rgba(184, 50, 39, 0.22);
 }
 
-.btn-danger:hover:not(:disabled) {
+.btn-danger:active:not(:disabled) {
   background: #f5ddd9;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-danger:hover:not(:disabled) {
+    background: #f5ddd9;
+  }
 }
 
 .btn-nav {
@@ -122,8 +148,14 @@ withDefaults(
   border-color: var(--nav-border);
 }
 
-.btn-nav:hover:not(:disabled) {
+.btn-nav:active:not(:disabled) {
   background: #33302c;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-nav:hover:not(:disabled) {
+    background: #33302c;
+  }
 }
 
 .spin {

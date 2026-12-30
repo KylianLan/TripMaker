@@ -102,9 +102,11 @@ const targets = computed(() => [
   transition: border-color var(--t-fast) var(--ease);
 }
 
-.gps-item:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+@media (hover: hover) and (pointer: fine) {
+  .gps-item:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
 }
 
 .gps-icon {

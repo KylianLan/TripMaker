@@ -137,9 +137,11 @@ function stepCapacity(delta: number): void {
     color var(--t-fast) var(--ease);
 }
 
-.mode-card:hover {
-  border-color: var(--border-strong);
-  color: var(--text);
+@media (hover: hover) and (pointer: fine) {
+  .mode-card:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
 }
 
 .mode-card.active {
@@ -211,10 +213,12 @@ function stepCapacity(delta: number): void {
   justify-content: center;
 }
 
-.stepper-btn:hover:not(:disabled) {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .stepper-btn:hover:not(:disabled) {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
 }
 
 .stepper-value {

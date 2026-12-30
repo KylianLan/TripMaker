@@ -469,9 +469,11 @@ onMounted(() => {
   justify-content: center;
 }
 
-.del-btn:hover {
-  color: var(--danger);
-  background: var(--danger-soft);
+@media (hover: hover) and (pointer: fine) {
+  .del-btn:hover {
+    color: var(--danger);
+    background: var(--danger-soft);
+  }
 }
 
 .link-row {
@@ -484,8 +486,10 @@ onMounted(() => {
   color: inherit;
 }
 
-.link-row:hover {
-  border-color: var(--border-strong);
-  text-decoration: none;
+@media (hover: hover) and (pointer: fine) {
+  .link-row:hover {
+    border-color: var(--border-strong);
+    text-decoration: none;
+  }
 }
 </style>

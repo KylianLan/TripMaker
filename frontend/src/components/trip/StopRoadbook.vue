@@ -211,8 +211,10 @@ function isBusy(stopId: number): boolean {
   padding: 0;
 }
 
-.stop-node:hover {
-  background: var(--accent-hover);
+@media (hover: hover) and (pointer: fine) {
+  .stop-node:hover {
+    background: var(--accent-hover);
+  }
 }
 
 .stop-card {
@@ -324,15 +326,17 @@ function isBusy(stopId: number): boolean {
   justify-content: center;
 }
 
-.icon-btn:hover:not(:disabled) {
-  color: var(--text);
-  border-color: var(--border-strong);
-}
+@media (hover: hover) and (pointer: fine) {
+  .icon-btn:hover:not(:disabled) {
+    color: var(--text);
+    border-color: var(--border-strong);
+  }
 
-.icon-btn-danger:hover:not(:disabled) {
-  background: var(--danger-soft);
-  border-color: rgba(184, 50, 39, 0.24);
-  color: var(--danger);
+  .icon-btn-danger:hover:not(:disabled) {
+    background: var(--danger-soft);
+    border-color: rgba(184, 50, 39, 0.24);
+    color: var(--danger);
+  }
 }
 
 .spin {

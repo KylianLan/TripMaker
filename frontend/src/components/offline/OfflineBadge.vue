@@ -89,10 +89,12 @@ async function handleRemove(): Promise<void> {
   justify-content: center;
 }
 
-.remove-btn:hover {
-  color: var(--danger);
-  background: var(--danger-soft);
-  border-color: rgba(184, 50, 39, 0.2);
+@media (hover: hover) and (pointer: fine) {
+  .remove-btn:hover {
+    color: var(--danger);
+    background: var(--danger-soft);
+    border-color: rgba(184, 50, 39, 0.2);
+  }
 }
 
 .spin {

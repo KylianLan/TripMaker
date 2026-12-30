@@ -195,9 +195,11 @@ onMounted(() => {
   color: var(--text-secondary);
 }
 
-.recap-link:hover {
-  color: var(--accent);
-  text-decoration: none;
+@media (hover: hover) and (pointer: fine) {
+  .recap-link:hover {
+    color: var(--accent);
+    text-decoration: none;
+  }
 }
 
 .invites-grid {
