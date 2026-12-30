@@ -35,6 +35,8 @@ class TripGenerateRequest(BaseModel):
     departure_at: datetime | None = None
     avoid_zones: list[AvoidZoneCreate] = Field(default_factory=list)
     themes: list[TripTheme] = Field(default_factory=list, max_length=4)
+    avoid_highways: bool = False
+    avoid_tolls: bool = False
 
 
 class TripGenerateJobResponse(BaseModel):
@@ -61,6 +63,8 @@ class TripGenerationJobItemOut(BaseModel):
     error_message: str | None = None
     transport_mode: TransportMode
     themes: list[str] = Field(default_factory=list)
+    avoid_highways: bool = False
+    avoid_tolls: bool = False
     start_label: str
     end_label: str
     max_distance_km: float
@@ -106,6 +110,8 @@ class TripListItemOut(BaseModel):
     summary: str | None = None
     transport_mode: TransportMode
     themes: list[str] = Field(default_factory=list)
+    avoid_highways: bool = False
+    avoid_tolls: bool = False
     max_passengers: int | None = None
     status: TripStatus
     total_distance_meters: int
@@ -144,6 +150,8 @@ class TripDetailOut(BaseModel):
     summary: str | None = None
     transport_mode: TransportMode
     themes: list[str] = Field(default_factory=list)
+    avoid_highways: bool = False
+    avoid_tolls: bool = False
     max_passengers: int | None = None
     status: TripStatus
     total_distance_meters: int
@@ -184,6 +192,8 @@ class TripUpdateRequest(BaseModel):
     transport_mode: TransportMode | None = None
     car_capacity: int | None = Field(default=None, ge=1, le=9)
     status: Literal["planned", "in_progress"] | None = None
+    avoid_highways: bool | None = None
+    avoid_tolls: bool | None = None
 
 
 class ReorderStopsRequest(BaseModel):

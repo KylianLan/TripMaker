@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
+  Check,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -13,6 +14,7 @@ import {
   Trash2,
   Users,
   WifiOff,
+  X,
 } from 'lucide-vue-next'
 import AppButton from '@/components/common/AppButton.vue'
 import AppModal from '@/components/common/AppModal.vue'
@@ -58,10 +60,19 @@ const showEditModal = ref(false)
 const showZoneModal = ref(false)
 const showDeleteConfirm = ref(false)
 
+import { nextTick } from 'vue'
+
 const editTitle = ref('')
 const editMode = ref<TransportMode>('car')
 const editCapacity = ref(5)
+const editAvoidHighways = ref(false)
+const editAvoidTolls = ref(false)
 const savingEdit = ref(false)
+
+const isRenaming = ref(false)
+const renameValue = ref('')
+const renameInputRef = ref<HTMLInputElement | null>(null)
+const savingRename = ref(false)
 
 const editingZone = ref<AvoidZone | null>(null)
 const savingZone = ref(false)
@@ -76,13 +87,26 @@ const trip = computed(() => tripsStore.currentTrip)
 
 const isCreator = computed(() => {
   if (!trip.value || !auth.user) return false
-  return trip.value.user_role === 'creator' || trip.value.creator_id === auth.user.id
+  return (
+    trip.value.is_owner === true ||
+    trip.value.my_role === 'owner' ||
+    trip.value.creator?.id === auth.user.id ||
+    trip.value.user_role === 'creator' ||
+    trip.value.creator_id === auth.user.id
+  )
 })
 
 const canEditZones = computed(() => {
   if (!trip.value) return false
-  return isCreator.value || trip.value.user_role === 'traveler'
+  return (
+    isCreator.value ||
+    trip.value.my_role === 'traveler' ||
+    trip.value.user_role === 'traveler'
+  )
 })
+
+const startLabel = computed(() => trip.value?.start?.label || trip.value?.start_label || '')
+const endLabel = computed(() => trip.value?.end?.label || trip.value?.end_label || '')
 
 const sortedStops = computed(() =>
   [...(trip.value?.stops ?? [])].sort((a, b) => a.position - b.position),
@@ -117,17 +141,26 @@ function openEdit(): void {
   editTitle.value = trip.value.title
   editMode.value = trip.value.transport_mode
   editCapacity.value = trip.value.max_passengers ?? auth.user?.default_car_capacity ?? 5
+  editAvoidHighways.value = Boolean(trip.value.avoid_highways)
+  editAvoidTolls.value = Boolean(trip.value.avoid_tolls)
   showEditModal.value = true
 }
 
 async function saveEdit(): Promise<void> {
   if (!trip.value) return
+  const cleanedTitle = editTitle.value.trim()
+  if (!cleanedTitle) {
+    settings.notify('Le titre du voyage ne peut pas être vide.', 'warning')
+    return
+  }
   savingEdit.value = true
   try {
     await tripsStore.updateTrip(trip.value.id, {
-      title: editTitle.value.trim(),
+      title: cleanedTitle,
       transport_mode: editMode.value,
       car_capacity: editMode.value === 'car' ? editCapacity.value : null,
+      avoid_highways: editMode.value !== 'bike' ? editAvoidHighways.value : false,
+      avoid_tolls: editMode.value !== 'bike' ? editAvoidTolls.value : false,
     })
     showEditModal.value = false
     settings.notify('Voyage mis à jour.', 'success')
@@ -135,6 +168,43 @@ async function saveEdit(): Promise<void> {
     settings.notify(extractApiError(err, 'Modification impossible.').message, 'danger')
   } finally {
     savingEdit.value = false
+  }
+}
+
+async function startRename(): Promise<void> {
+  if (!trip.value) return
+  renameValue.value = trip.value.title
+  isRenaming.value = true
+  await nextTick()
+  renameInputRef.value?.focus()
+  renameInputRef.value?.select()
+}
+
+function cancelRename(): void {
+  isRenaming.value = false
+  renameValue.value = ''
+}
+
+async function saveRename(): Promise<void> {
+  if (!trip.value || savingRename.value) return
+  const cleaned = renameValue.value.trim()
+  if (!cleaned) {
+    settings.notify('Le titre du voyage ne peut pas être vide.', 'warning')
+    return
+  }
+  if (cleaned === trip.value.title) {
+    isRenaming.value = false
+    return
+  }
+  savingRename.value = true
+  try {
+    await tripsStore.updateTrip(trip.value.id, { title: cleaned })
+    isRenaming.value = false
+    settings.notify('Nom du voyage mis à jour.', 'success')
+  } catch (err) {
+    settings.notify(extractApiError(err, 'Modification du nom impossible.').message, 'danger')
+  } finally {
+    savingRename.value = false
   }
 }
 
@@ -290,12 +360,52 @@ onMounted(() => {
 
           <section class="card summary-card">
             <div class="title-row">
-              <div>
-                <h2 class="trip-heading">{{ trip.title }}</h2>
+              <div class="title-block">
+                <form v-if="isRenaming" class="inline-rename-form" @submit.prevent="saveRename">
+                  <input
+                    ref="renameInputRef"
+                    v-model="renameValue"
+                    type="text"
+                    class="input inline-rename-input"
+                    maxlength="180"
+                    aria-label="Nouveau nom du voyage"
+                    @keydown.esc.prevent="cancelRename"
+                  />
+                  <button
+                    type="submit"
+                    class="mini-btn mini-confirm"
+                    aria-label="Enregistrer le nom"
+                    :disabled="savingRename"
+                  >
+                    <Check :size="15" :stroke-width="1.5" />
+                  </button>
+                  <button
+                    type="button"
+                    class="mini-btn"
+                    aria-label="Annuler"
+                    :disabled="savingRename"
+                    @click="cancelRename"
+                  >
+                    <X :size="15" :stroke-width="1.5" />
+                  </button>
+                </form>
+                <div v-else class="heading-wrap">
+                  <h2 class="trip-heading">{{ trip.title }}</h2>
+                  <button
+                    v-if="isCreator && !loadedOffline"
+                    type="button"
+                    class="mini-btn rename-trigger"
+                    aria-label="Renommer le voyage"
+                    title="Renommer le voyage"
+                    @click="startRename"
+                  >
+                    <Pencil :size="14" :stroke-width="1.5" />
+                  </button>
+                </div>
                 <p class="route-sub">
-                  {{ trip.start_label }}
-                  <template v-if="trip.end_label && trip.end_label !== trip.start_label">
-                    → {{ trip.end_label }}
+                  {{ startLabel }}
+                  <template v-if="endLabel && endLabel !== startLabel">
+                    → {{ endLabel }}
                   </template>
                   <template v-else> · Boucle</template>
                 </p>
@@ -305,10 +415,15 @@ onMounted(() => {
 
             <p v-if="trip.summary" class="trip-summary">{{ trip.summary }}</p>
 
-            <div v-if="trip.themes && trip.themes.length > 0" class="themes-row">
-              <span v-for="theme in trip.themes" :key="theme" class="chip chip-accent">
+            <div
+              v-if="(trip.themes && trip.themes.length > 0) || trip.avoid_highways || trip.avoid_tolls"
+              class="themes-row"
+            >
+              <span v-for="theme in (trip.themes ?? [])" :key="theme" class="chip chip-accent">
                 {{ formatTripTheme(theme) }}
               </span>
+              <span v-if="trip.avoid_highways" class="chip">Sans autoroutes</span>
+              <span v-if="trip.avoid_tolls" class="chip">Sans péages</span>
             </div>
 
             <div class="stats-strip">
@@ -477,6 +592,26 @@ onMounted(() => {
         <div class="field">
           <span class="field-label">Mode de transport</span>
           <VehicleSelector v-model="editMode" v-model:car-capacity="editCapacity" />
+          <div v-if="editMode !== 'bike'" class="route-prefs-row">
+            <button
+              type="button"
+              class="pref-chip"
+              :class="{ active: editAvoidHighways }"
+              :aria-pressed="editAvoidHighways"
+              @click="editAvoidHighways = !editAvoidHighways"
+            >
+              Éviter les autoroutes
+            </button>
+            <button
+              type="button"
+              class="pref-chip"
+              :class="{ active: editAvoidTolls }"
+              :aria-pressed="editAvoidTolls"
+              @click="editAvoidTolls = !editAvoidTolls"
+            >
+              Éviter les péages
+            </button>
+          </div>
           <span class="field-hint">Le tracé sera automatiquement recalculé.</span>
         </div>
         <template #footer>
@@ -568,9 +703,85 @@ onMounted(() => {
   flex-wrap: wrap;
 }
 
+.title-block {
+  flex: 1;
+  min-width: 0;
+}
+
+.heading-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.rename-trigger {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.inline-rename-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inline-rename-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.mini-confirm {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
 .trip-heading {
   font-size: 20px;
   font-weight: 600;
+}
+
+.route-prefs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.pref-chip {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  transition:
+    color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease);
+}
+
+.pref-chip:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pref-chip:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+}
+
+.pref-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .route-sub {

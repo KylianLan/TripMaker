@@ -10,6 +10,7 @@ import {
   resolveMapStyle,
 } from '@/composables/useMapLibre'
 import { useGps } from '@/composables/useGps'
+import { useCompass } from '@/composables/useCompass'
 import { useSettingsStore } from '@/stores/settings'
 import { AVOID_REASON_COLORS, AVOID_REASON_LABELS } from '@/utils/format'
 import type { AvoidReasonCategory, AvoidZone, Coordinates, GeoJsonLineString, TripStop } from '@/types'
@@ -63,6 +64,7 @@ const following = ref(props.followUser)
 const locating = ref(false)
 
 const gps = useGps()
+const compass = useCompass()
 const settings = useSettingsStore()
 
 const effectivePosition = computed<Coordinates | null>(
@@ -328,6 +330,35 @@ function updateDraftPolygon(): void {
   }
 }
 
+function resolveEffectiveHeading(pos: Coordinates | null): number | null {
+  if (!pos) return null
+  const gpsHeadingValid = pos.heading != null && !Number.isNaN(pos.heading)
+  const isMoving = pos.speed != null && !Number.isNaN(pos.speed) && pos.speed >= 1.2
+  if (isMoving && gpsHeadingValid) {
+    return pos.heading as number
+  }
+  if (compass.heading.value != null && !Number.isNaN(compass.heading.value)) {
+    return compass.heading.value
+  }
+  if (gpsHeadingValid && pos.heading !== 0) {
+    return pos.heading as number
+  }
+  return null
+}
+
+function updateUserCone(): void {
+  if (!map || !userMarker) return
+  const cone = userMarker.getElement().querySelector('.tm-user-cone') as HTMLElement | null
+  if (!cone) return
+  const effHeading = resolveEffectiveHeading(effectivePosition.value)
+  if (effHeading != null) {
+    cone.style.display = 'block'
+    cone.style.transform = `rotate(${effHeading - map.getBearing()}deg)`
+  } else {
+    cone.style.display = 'none'
+  }
+}
+
 function updateUserPuck(): void {
   const pos = effectivePosition.value
   if (!map || !pos) {
@@ -338,7 +369,7 @@ function updateUserPuck(): void {
     return
   }
 
-  const { latitude, longitude, heading } = pos
+  const { latitude, longitude, heading, speed } = pos
   if (!userMarker) {
     const el = document.createElement('div')
     el.className = 'tm-user-puck'
@@ -350,20 +381,15 @@ function updateUserPuck(): void {
     userMarker.setLngLat([longitude, latitude])
   }
 
-  const cone = userMarker.getElement().querySelector('.tm-user-cone') as HTMLElement | null
-  if (cone) {
-    if (heading != null && !Number.isNaN(heading)) {
-      cone.style.display = 'block'
-      cone.style.transform = `rotate(${heading}deg)`
-    } else {
-      cone.style.display = 'none'
-    }
-  }
+  updateUserCone()
 
   if (following.value && props.followUser) {
+    const isMoving = speed != null && !Number.isNaN(speed) && speed >= 1.2
+    const nextBearing =
+      isMoving && heading != null && !Number.isNaN(heading) ? heading : map.getBearing()
     map.easeTo({
       center: [longitude, latitude],
-      bearing: heading != null && !Number.isNaN(heading) ? heading : map.getBearing(),
+      bearing: nextBearing,
       pitch: props.dark ? 45 : 0,
       zoom: hasFollowedOnce ? map.getZoom() : Math.max(map.getZoom(), 15.2),
       duration: 450,
@@ -470,6 +496,10 @@ async function initMap(): Promise<void> {
     }
   })
 
+  map.on('rotate', () => {
+    updateUserCone()
+  })
+
   map.on('load', () => {
     mapReady.value = true
     updateRouteLayer()
@@ -502,6 +532,7 @@ watch(() => props.stops, () => {
 watch(() => props.avoidZones, () => updateAvoidZonesLayer(), { deep: true })
 watch(() => [props.draftVertices, props.draftColor], () => updateDraftPolygon(), { deep: true })
 watch(effectivePosition, () => updateUserPuck(), { deep: true })
+watch(() => compass.heading.value, () => updateUserCone())
 watch(() => props.followUser, (val) => {
   following.value = val
 })
@@ -516,6 +547,7 @@ watch(
 
 onMounted(() => {
   void initMap()
+  compass.start()
   if (props.locateUser && !props.userPosition) {
     void gps.watchPosition(
       (coords) => {
@@ -529,6 +561,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  compass.stop()
   void gps.clearWatch()
   for (const m of stopMarkers) m.remove()
   if (userMarker) userMarker.remove()

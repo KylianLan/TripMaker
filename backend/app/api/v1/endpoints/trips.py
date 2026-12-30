@@ -172,6 +172,8 @@ def serialize_trip_list_item(trip: Trip, current_user_id: int) -> TripListItemOu
         summary=trip.summary,
         transport_mode=trip.transport_mode,  # type: ignore[arg-type]
         themes=list(trip.themes_json or []),
+        avoid_highways=bool(trip.avoid_highways),
+        avoid_tolls=bool(trip.avoid_tolls),
         max_passengers=trip.max_passengers,
         status=trip.status,  # type: ignore[arg-type]
         total_distance_meters=trip.total_distance_meters,
@@ -226,6 +228,8 @@ def serialize_trip_detail(trip: Trip, current_user_id: int) -> TripDetailOut:
         summary=trip.summary,
         transport_mode=trip.transport_mode,  # type: ignore[arg-type]
         themes=list(trip.themes_json or []),
+        avoid_highways=bool(trip.avoid_highways),
+        avoid_tolls=bool(trip.avoid_tolls),
         max_passengers=trip.max_passengers,
         status=trip.status,  # type: ignore[arg-type]
         total_distance_meters=trip.total_distance_meters,
@@ -322,6 +326,8 @@ async def generate_trip(
         "departure_at": to_utc_iso(payload.departure_at) if payload.departure_at else to_utc_iso(utc_now()),
         "avoid_zones": normalized_zones,
         "themes": list(dict.fromkeys(payload.themes)),
+        "avoid_highways": False if payload.transport_mode == "bike" else bool(payload.avoid_highways),
+        "avoid_tolls": False if payload.transport_mode == "bike" else bool(payload.avoid_tolls),
     }
 
     job_id = str(uuid.uuid4())
@@ -458,6 +464,8 @@ def _serialize_generation_job(job: TripGenerationJob) -> TripGenerationJobItemOu
         error_message=job.error_message,
         transport_mode=transport_mode,  # type: ignore[arg-type]
         themes=list(payload.get("themes") or []),
+        avoid_highways=bool(payload.get("avoid_highways", False)) if transport_mode != "bike" else False,
+        avoid_tolls=bool(payload.get("avoid_tolls", False)) if transport_mode != "bike" else False,
         start_label=str(start_info.get("label") or "Départ"),
         end_label=str(end_info.get("label") or start_info.get("label") or "Arrivée"),
         max_distance_km=max_distance_km,
@@ -676,7 +684,13 @@ async def update_trip(
 
     reroute_needed = False
     if payload.title is not None:
-        trip.title = payload.title.strip()
+        cleaned_title = payload.title.strip()
+        if not cleaned_title:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Le titre du voyage ne peut pas être vide.",
+            )
+        trip.title = cleaned_title
     if payload.status is not None:
         if trip.status in ("completed", "cancelled"):
             raise HTTPException(
@@ -702,6 +716,23 @@ async def update_trip(
             trip.transport_mode = new_mode
             reroute_needed = True
         trip.max_passengers = new_max
+
+    new_avoid_highways = (
+        False
+        if new_mode == "bike"
+        else (bool(payload.avoid_highways) if payload.avoid_highways is not None else bool(trip.avoid_highways))
+    )
+    new_avoid_tolls = (
+        False
+        if new_mode == "bike"
+        else (bool(payload.avoid_tolls) if payload.avoid_tolls is not None else bool(trip.avoid_tolls))
+    )
+    if new_avoid_highways != bool(trip.avoid_highways):
+        trip.avoid_highways = new_avoid_highways
+        reroute_needed = True
+    if new_avoid_tolls != bool(trip.avoid_tolls):
+        trip.avoid_tolls = new_avoid_tolls
+        reroute_needed = True
 
     if reroute_needed:
         try:
@@ -825,8 +856,18 @@ async def reroute_trip(
     waypoints.append((float(trip.end_lat), float(trip.end_lng)))
 
     avoid_polygons = [z.polygon_geojson for z in trip.avoid_zones]
+    trip_themes = list(trip.themes_json or [])
+    avoid_highways = bool(trip.avoid_highways) if trip.transport_mode != "bike" else False
+    avoid_tolls = bool(trip.avoid_tolls) if trip.transport_mode != "bike" else False
     try:
-        route = await compute_route(waypoints, trip.transport_mode, avoid_polygons)
+        route = await compute_route(
+            waypoints,
+            trip.transport_mode,
+            avoid_polygons,
+            themes=trip_themes or None,
+            avoid_highways=avoid_highways,
+            avoid_tolls=avoid_tolls,
+        )
     except ValhallaError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 

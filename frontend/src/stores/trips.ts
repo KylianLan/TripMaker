@@ -103,7 +103,13 @@ export const useTripsStore = defineStore('trips', () => {
 
   async function updateTrip(
     id: number,
-    payload: { title?: string; transport_mode?: TransportMode; car_capacity?: number | null },
+    payload: {
+      title?: string
+      transport_mode?: TransportMode
+      car_capacity?: number | null
+      avoid_highways?: boolean
+      avoid_tolls?: boolean
+    },
   ): Promise<TripDetail> {
     const updated = await tripsApi.update(id, payload)
     currentTrip.value = updated

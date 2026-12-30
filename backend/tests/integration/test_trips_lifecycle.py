@@ -422,3 +422,85 @@ async def test_generation_jobs_list_retry_and_delete(test_env):
     r_list_after = await client.get("/api/v1/trips/generation-jobs", headers=alice["headers"])
     assert r_list_after.status_code == 200
     assert r_list_after.json()["data"] == []
+
+
+async def test_trip_rename_and_route_prefs_update(test_env):
+    client = test_env["client"]
+    outbox = test_env["outbox"]
+    alice = await register_verify_login(client, outbox, "Alice", "alice-prefs@example.com")
+    await _seed_pois()
+
+    mock_route = AsyncMock(side_effect=make_fake_route)
+    with (
+        patch("app.services.overpass_service._query_overpass_mirrors", new=AsyncMock(return_value=[])),
+        patch("app.services.wikipedia_service.enrich_pois_parallel", new=AsyncMock(side_effect=lambda p: p)),
+        patch("app.services.ollama_service._call_ollama_chat", new=AsyncMock(side_effect=RuntimeError("offline"))),
+        patch("app.services.trip_generator.compute_route", new=mock_route),
+    ):
+        r_gen = await client.post(
+            "/api/v1/trips/generate",
+            headers=alice["headers"],
+            json={
+                "transport_mode": "car",
+                "start": {"label": "Clermont-Ferrand", "latitude": 45.777222, "longitude": 3.087025},
+                "end": {"label": "Vichy", "latitude": 46.1278, "longitude": 3.4254},
+                "max_distance_km": 120,
+                "max_duration_minutes": 180,
+                "avoid_highways": True,
+                "avoid_tolls": True,
+            },
+        )
+        assert r_gen.status_code == 202, r_gen.text
+        job_id = r_gen.json()["job_id"]
+        trip_id = None
+        for _ in range(50):
+            rs = await client.get(f"/api/v1/trips/generate/{job_id}", headers=alice["headers"])
+            if rs.json()["status"] == "completed":
+                trip_id = rs.json()["trip_id"]
+                break
+            await asyncio.sleep(0.05)
+        assert trip_id is not None
+
+    # Verify preferences persisted and passed to Valhalla
+    assert any(
+        call.kwargs.get("avoid_highways") is True and call.kwargs.get("avoid_tolls") is True
+        for call in mock_route.call_args_list
+    )
+    r_detail = await client.get(f"/api/v1/trips/{trip_id}", headers=alice["headers"])
+    assert r_detail.status_code == 200
+    assert r_detail.json()["data"]["avoid_highways"] is True
+    assert r_detail.json()["data"]["avoid_tolls"] is True
+
+    # Whitespace-only title rejected with 422
+    r_blank = await client.patch(
+        f"/api/v1/trips/{trip_id}",
+        headers=alice["headers"],
+        json={"title": "   "},
+    )
+    assert r_blank.status_code == 422
+
+    # Valid rename succeeds
+    r_rename = await client.patch(
+        f"/api/v1/trips/{trip_id}",
+        headers=alice["headers"],
+        json={"title": "Ma balade sans autoroute"},
+    )
+    assert r_rename.status_code == 200
+    assert r_rename.json()["data"]["title"] == "Ma balade sans autoroute"
+
+    # Toggle avoid_highways off -> triggers reroute with updated flags
+    mock_reroute = AsyncMock(side_effect=make_fake_route)
+    with patch("app.services.trip_generator.compute_route", new=mock_reroute):
+        r_upd = await client.patch(
+            f"/api/v1/trips/{trip_id}",
+            headers=alice["headers"],
+            json={"avoid_highways": False, "avoid_tolls": True},
+        )
+    assert r_upd.status_code == 200
+    data = r_upd.json()["data"]
+    assert data["avoid_highways"] is False
+    assert data["avoid_tolls"] is True
+    assert mock_reroute.called
+    assert not mock_reroute.call_args.kwargs.get("avoid_highways", False)
+    assert mock_reroute.call_args.kwargs.get("avoid_tolls") is True
+

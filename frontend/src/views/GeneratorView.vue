@@ -3,12 +3,14 @@ import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   AlertCircle,
+  Ban,
   Building2,
   Droplets,
   Home,
   Landmark,
   Mountain,
   Plus,
+  Receipt,
   Repeat,
   ShieldAlert,
   Store,
@@ -49,6 +51,8 @@ const maxDurationMinutes = ref(210)
 const scheduledEndAt = ref('')
 const avoidZones = ref<AvoidZoneInput[]>([])
 const selectedThemes = ref<TripTheme[]>([])
+const avoidHighways = ref(false)
+const avoidTolls = ref(false)
 
 const themeIcons: Record<TripTheme, unknown> = {
   forest: Trees,
@@ -124,6 +128,8 @@ function applyDraftFromStore(): void {
   } else {
     selectedThemes.value = []
   }
+  avoidHighways.value = Boolean(p.avoid_highways)
+  avoidTolls.value = Boolean(p.avoid_tolls)
   replaceFailedJobId.value = draft.replaceFailedJobId ?? null
   activeJob.value = false
   formError.value = null
@@ -170,6 +176,8 @@ async function handleGenerate(): Promise<void> {
     scheduled_end_at: scheduledEndAt.value ? new Date(scheduledEndAt.value).toISOString() : null,
     avoid_zones: avoidZones.value,
     themes: selectedThemes.value,
+    avoid_highways: mode.value !== 'bike' ? avoidHighways.value : false,
+    avoid_tolls: mode.value !== 'bike' ? avoidTolls.value : false,
   })
 
   if (!parsed.success) {
@@ -297,6 +305,28 @@ const existingZonesForEditor = (): AvoidZone[] =>
           v-model="mode"
           v-model:car-capacity="carCapacity"
         />
+        <div v-if="mode !== 'bike'" class="route-prefs-row">
+          <button
+            type="button"
+            class="theme-chip"
+            :class="{ active: avoidHighways }"
+            :aria-pressed="avoidHighways"
+            @click="avoidHighways = !avoidHighways"
+          >
+            <Ban :size="15" :stroke-width="1.5" />
+            <span>Éviter les autoroutes</span>
+          </button>
+          <button
+            type="button"
+            class="theme-chip"
+            :class="{ active: avoidTolls }"
+            :aria-pressed="avoidTolls"
+            @click="avoidTolls = !avoidTolls"
+          >
+            <Receipt :size="15" :stroke-width="1.5" />
+            <span>Éviter les péages</span>
+          </button>
+        </div>
       </section>
 
       <!-- Themes -->
@@ -611,6 +641,13 @@ const existingZonesForEditor = (): AvoidZone[] =>
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.route-prefs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
 }
 
 .theme-chip {

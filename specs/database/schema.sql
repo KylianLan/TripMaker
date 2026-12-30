@@ -141,6 +141,8 @@ CREATE TABLE `trips` (
   `transport_mode`         ENUM('car', 'motorcycle', 'bike')                  NOT NULL DEFAULT 'car' COMMENT 'Mode de transport (#9)',
   `max_passengers`         TINYINT UNSIGNED                                   NULL DEFAULT NULL COMMENT 'car = _x_ ; motorcycle = 2 ; bike = NULL (illimite) (#9)',
   `themes_json`            JSON                                               NULL DEFAULT NULL COMMENT 'Themes selectionnes (forest, countryside, big_cities, small_towns, villages, sea, mountains, heritage, lakes_rivers)',
+  `avoid_highways`         TINYINT(1)                                         NOT NULL DEFAULT 0 COMMENT 'Eviter les autoroutes',
+  `avoid_tolls`            TINYINT(1)                                         NOT NULL DEFAULT 0 COMMENT 'Eviter les peages',
   `start_label`            VARCHAR(255)                                       NOT NULL,
   `start_lat`              DECIMAL(10, 7)                                     NOT NULL,
   `start_lng`              DECIMAL(10, 7)                                     NOT NULL,

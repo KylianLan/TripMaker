@@ -147,17 +147,19 @@ export interface TripMember {
 
 export interface TripSummary {
   id: number
-  creator_id: number
+  creator_id?: number
   creator_name?: string | null
   title: string
   summary?: string | null
   transport_mode: TransportMode
   themes?: TripTheme[]
+  avoid_highways?: boolean
+  avoid_tolls?: boolean
   max_passengers: number | null
-  start_label: string
+  start_label?: string
   start_lat?: number
   start_lng?: number
-  end_label: string
+  end_label?: string
   end_lat?: number
   end_lng?: number
   total_distance_meters: number
@@ -168,6 +170,9 @@ export interface TripSummary {
   cover_image_url?: string | null
   stops_count?: number
   members_count?: number
+  is_owner?: boolean
+  my_role?: 'owner' | MemberRole | null
+  my_member_status?: MemberStatus | null
   user_role?: 'creator' | MemberRole | null
   member_status?: MemberStatus | null
   created_at?: string
@@ -176,6 +181,9 @@ export interface TripSummary {
 }
 
 export interface TripDetail extends TripSummary {
+  creator?: FriendUser
+  start?: GeoPlace
+  end?: GeoPlace
   max_distance_meters?: number
   max_duration_seconds?: number
   bbox?: [number, number, number, number] | null
@@ -207,6 +215,8 @@ export interface GenerateTripPayload {
   scheduled_end_at?: string | null
   avoid_zones?: AvoidZoneInput[]
   themes?: TripTheme[]
+  avoid_highways?: boolean
+  avoid_tolls?: boolean
 }
 
 export interface GenerationJob {
@@ -228,6 +238,8 @@ export interface GenerationJobItem {
   error_message?: string | null
   transport_mode: TransportMode
   themes?: TripTheme[]
+  avoid_highways?: boolean
+  avoid_tolls?: boolean
   start_label: string
   end_label: string
   max_distance_km: number

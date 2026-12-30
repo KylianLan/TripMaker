@@ -86,7 +86,13 @@ export const tripsApi = {
 
   async update(
     id: number,
-    payload: { title?: string; transport_mode?: TransportMode; car_capacity?: number | null },
+    payload: {
+      title?: string
+      transport_mode?: TransportMode
+      car_capacity?: number | null
+      avoid_highways?: boolean
+      avoid_tolls?: boolean
+    },
   ): Promise<TripDetail> {
     const { data } = await api.patch<unknown>(`/trips/${id}`, payload)
     return unwrapData<TripDetail>(data)

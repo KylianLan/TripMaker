@@ -33,10 +33,14 @@ export const generateTripSchema = z.object({
   scheduled_end_at: z.string().optional().nullable(),
   avoid_zones: z.array(avoidZoneSchema).optional(),
   themes: z.array(tripThemeSchema).max(4, 'Maximum 4 thèmes.').optional(),
+  avoid_highways: z.boolean().optional(),
+  avoid_tolls: z.boolean().optional(),
 })
 
 export const updateTripSchema = z.object({
   title: z.string().trim().min(2, 'Minimum 2 caractères.').max(180, 'Maximum 180 caractères.').optional(),
   transport_mode: transportModeSchema.optional(),
   car_capacity: z.number().int().min(1).max(9).optional().nullable(),
+  avoid_highways: z.boolean().optional(),
+  avoid_tolls: z.boolean().optional(),
 })

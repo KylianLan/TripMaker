@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import JSON, DateTime, Enum, ForeignKey, Index, Numeric, String, Text, func
+from sqlalchemy import JSON, Boolean, DateTime, Enum, ForeignKey, Index, Numeric, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.security import utc_now
@@ -45,6 +45,8 @@ class Trip(Base):
     )
     max_passengers: Mapped[int | None] = mapped_column(TinyIntUnsigned, nullable=True, default=None)
     themes_json: Mapped[list[str] | None] = mapped_column(JSON, nullable=True, default=None)
+    avoid_highways: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
+    avoid_tolls: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
     start_label: Mapped[str] = mapped_column(String(255), nullable=False)
     start_lat: Mapped[Decimal] = mapped_column(Numeric(10, 7), nullable=False)
     start_lng: Mapped[Decimal] = mapped_column(Numeric(10, 7), nullable=False)

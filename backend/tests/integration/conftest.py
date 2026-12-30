@@ -21,6 +21,8 @@ def make_fake_route(
     avoid_polygons=None,
     shaping_points=None,
     themes=None,
+    avoid_highways: bool = False,
+    avoid_tolls: bool = False,
 ) -> ValhallaRouteResult:
     coords = [[lng, lat] for lat, lng in waypoints]
     n_legs = max(1, len(waypoints) - 1)
