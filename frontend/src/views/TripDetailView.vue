@@ -38,6 +38,7 @@ import {
   formatMaxPassengers,
   formatMemberRole,
   formatTransportMode,
+  formatTripTheme,
 } from '@/utils/format'
 
 const route = useRoute()
@@ -303,6 +304,12 @@ onMounted(() => {
             </div>
 
             <p v-if="trip.summary" class="trip-summary">{{ trip.summary }}</p>
+
+            <div v-if="trip.themes && trip.themes.length > 0" class="themes-row">
+              <span v-for="theme in trip.themes" :key="theme" class="chip chip-accent">
+                {{ formatTripTheme(theme) }}
+              </span>
+            </div>
 
             <div class="stats-strip">
               <div class="stat-pill tabular">
@@ -576,6 +583,12 @@ onMounted(() => {
   font-size: 14px;
   color: var(--text-secondary);
   line-height: 1.5;
+}
+
+.themes-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .stats-strip {

@@ -3142,6 +3142,13 @@
             ],
             "title": "Transport Mode"
           },
+          "themes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Themes"
+          },
           "max_passengers": {
             "anyOf": [
               {
@@ -3502,6 +3509,25 @@
             },
             "type": "array",
             "title": "Avoid Zones"
+          },
+          "themes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "forest",
+                "countryside",
+                "big_cities",
+                "small_towns",
+                "villages",
+                "sea",
+                "mountains",
+                "heritage",
+                "lakes_rivers"
+              ]
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "Themes"
           }
         },
         "type": "object",
@@ -3569,6 +3595,13 @@
               "bike"
             ],
             "title": "Transport Mode"
+          },
+          "themes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Themes"
           },
           "start_label": {
             "type": "string",
@@ -3679,6 +3712,13 @@
               "bike"
             ],
             "title": "Transport Mode"
+          },
+          "themes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Themes"
           },
           "max_passengers": {
             "anyOf": [

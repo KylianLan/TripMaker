@@ -23,6 +23,31 @@ logger = logging.getLogger(__name__)
 
 POI_CACHE_TTL_DAYS = 7
 MIN_FRESH_CACHE_POIS = 25
+MIN_THEME_CACHE_POIS = 10
+
+THEME_LABELS_FR: dict[str, str] = {
+    "forest": "Forêt",
+    "countryside": "Campagne",
+    "big_cities": "Grandes villes",
+    "small_towns": "Petites villes",
+    "villages": "Villages",
+    "sea": "Mer",
+    "mountains": "Reliefs",
+    "heritage": "Patrimoine",
+    "lakes_rivers": "Lacs & rivières",
+}
+
+THEME_CATEGORIES: dict[str, set[str]] = {
+    "forest": {"forest", "nature_reserve", "viewpoint", "waterfall", "cave_entrance"},
+    "countryside": {"village", "hamlet", "manor", "castle", "viewpoint", "monument"},
+    "big_cities": {"city", "museum", "monument", "attraction", "cathedral"},
+    "small_towns": {"town", "museum", "castle", "monument", "attraction", "abbey"},
+    "villages": {"village", "castle", "manor", "ruins", "abbey", "viewpoint"},
+    "sea": {"beach", "cliff", "cape", "bay", "lighthouse", "marina", "viewpoint"},
+    "mountains": {"peak", "ridge", "volcano", "gorge", "cliff", "saddle", "mountain_pass", "viewpoint", "waterfall"},
+    "heritage": {"castle", "monument", "ruins", "archaeological_site", "manor", "fort", "abbey", "cathedral", "memorial", "museum"},
+    "lakes_rivers": {"lake", "waterfall", "spring", "gorge", "viewpoint"},
+}
 
 CATEGORY_WEIGHTS: dict[str, dict[str, float]] = {
     "car": {
@@ -82,16 +107,88 @@ def _classify_osm_tags(tags: dict[str, Any]) -> str:
         return "mountain_pass"
     if tags.get("waterway") == "waterfall" or tags.get("natural") == "waterfall":
         return "waterfall"
-    for key in ("tourism", "historic", "natural"):
-        val = tags.get(key)
-        if isinstance(val, str) and val:
-            return val
-    if tags.get("place") == "village":
+    if tags.get("man_made") == "lighthouse":
+        return "lighthouse"
+    if tags.get("man_made") == "windmill":
+        return "monument"
+    if tags.get("leisure") == "marina":
+        return "marina"
+    if tags.get("leisure") == "nature_reserve" or tags.get("boundary") == "national_park":
+        return "nature_reserve"
+    if tags.get("landuse") == "forest" or tags.get("natural") == "wood":
+        return "forest"
+    if tags.get("water") == "lake" or tags.get("natural") == "water":
+        return "lake"
+    natural = tags.get("natural")
+    if isinstance(natural, str) and natural in ("beach", "cliff", "cape", "bay", "peak", "ridge", "volcano", "cave_entrance", "gorge", "saddle", "spring"):
+        return natural
+    historic = tags.get("historic")
+    if isinstance(historic, str) and historic:
+        return historic
+    tourism = tags.get("tourism")
+    if isinstance(tourism, str) and tourism:
+        return tourism
+    place = tags.get("place")
+    if place == "city":
+        return "city"
+    if place == "town":
+        return "town"
+    if place in ("village", "hamlet"):
         return "village"
     return "attraction"
 
 
-def _build_overpass_query(bbox: list[float], include_villages_only: bool = False) -> str:
+def _theme_overpass_clauses(bb: str, themes: list[str]) -> list[str]:
+    clauses: list[str] = []
+    mapping: dict[str, list[str]] = {
+        "forest": [
+            f'  nwr["leisure"="nature_reserve"]["name"]({bb});',
+            f'  nwr["landuse"="forest"]["name"]({bb});',
+            f'  nwr["natural"="wood"]["name"]({bb});',
+        ],
+        "sea": [
+            f'  nwr["natural"~"^(beach|cliff|cape|bay)$"]["name"]({bb});',
+            f'  nwr["man_made"="lighthouse"]["name"]({bb});',
+            f'  nwr["leisure"="marina"]["name"]({bb});',
+        ],
+        "big_cities": [
+            f'  node["place"="city"]["name"]({bb});',
+        ],
+        "small_towns": [
+            f'  node["place"="town"]["name"]({bb});',
+        ],
+        "villages": [
+            f'  node["place"="village"]["name"]({bb});',
+        ],
+        "countryside": [
+            f'  node["place"~"^(village|hamlet)$"]["name"]({bb});',
+            f'  nwr["man_made"="windmill"]["name"]({bb});',
+        ],
+        "mountains": [
+            f'  nwr["natural"~"^(peak|ridge|volcano|gorge|cliff|saddle)$"]["name"]({bb});',
+        ],
+        "heritage": [
+            f'  nwr["historic"~"^(abbey|cathedral|memorial)$"]["name"]({bb});',
+        ],
+        "lakes_rivers": [
+            f'  nwr["natural"="water"]["name"]({bb});',
+            f'  nwr["natural"="spring"]["name"]({bb});',
+        ],
+    }
+    seen: set[str] = set()
+    for t in themes:
+        for line in mapping.get(t, []):
+            if line not in seen:
+                seen.add(line)
+                clauses.append(line)
+    return clauses
+
+
+def _build_overpass_query(
+    bbox: list[float],
+    include_villages_only: bool = False,
+    themes: list[str] | None = None,
+) -> str:
     min_lng, min_lat, max_lng, max_lat = bbox
     bb = f"{min_lat:.5f},{min_lng:.5f},{max_lat:.5f},{max_lng:.5f}"
     if include_villages_only:
@@ -102,16 +199,22 @@ def _build_overpass_query(bbox: list[float], include_villages_only: bool = False
             f");\n"
             f"out center tags 80;"
         )
+    base_clauses = [
+        f'  nwr["tourism"~"^(viewpoint|attraction|museum)$"]["name"]({bb});',
+        f'  nwr["historic"~"^(castle|monument|ruins|archaeological_site|manor|fort)$"]["name"]({bb});',
+        f'  nwr["natural"~"^(peak|waterfall|volcano|cave_entrance|gorge)$"]["name"]({bb});',
+        f'  nwr["waterway"="waterfall"]["name"]({bb});',
+        f'  node["mountain_pass"="yes"]["name"]({bb});',
+    ]
+    if themes:
+        base_clauses.extend(_theme_overpass_clauses(bb, themes))
+    body = "\n".join(base_clauses)
     return (
         f"[out:json][timeout:60];\n"
         f"(\n"
-        f'  nwr["tourism"~"^(viewpoint|attraction|museum)$"]["name"]({bb});\n'
-        f'  nwr["historic"~"^(castle|monument|ruins|archaeological_site|manor|fort)$"]["name"]({bb});\n'
-        f'  nwr["natural"~"^(peak|waterfall|volcano|cave_entrance|gorge)$"]["name"]({bb});\n'
-        f'  nwr["waterway"="waterfall"]["name"]({bb});\n'
-        f'  node["mountain_pass"="yes"]["name"]({bb});\n'
+        f"{body}\n"
         f");\n"
-        f"out center tags 200;"
+        f"out center tags 250;"
     )
 
 
@@ -193,7 +296,7 @@ async def _upsert_overpass_elements(db: AsyncSession, elements: list[dict[str, A
     return saved
 
 
-def _score_poi(poi: POI, transport_mode: str) -> float:
+def _score_poi(poi: POI, transport_mode: str, themes: list[str] | None = None) -> float:
     weights = CATEGORY_WEIGHTS.get(transport_mode, CATEGORY_WEIGHTS["car"])
     score = weights.get(poi.category, 1.5)
     tags = poi.osm_tags or {}
@@ -201,6 +304,18 @@ def _score_poi(poi: POI, transport_mode: str) -> float:
         score += 3.0
     if poi.image_url:
         score += 1.0
+    if themes:
+        wanted_cats: set[str] = set()
+        for t in themes:
+            wanted_cats.update(THEME_CATEGORIES.get(t, set()))
+        if poi.category in wanted_cats:
+            score += 5.0
+        if (
+            poi.category == "city"
+            and "big_cities" not in themes
+            and any(t in ("forest", "countryside", "villages") for t in themes)
+        ):
+            score -= 1.5
     return score
 
 
@@ -291,9 +406,11 @@ async def fetch_candidate_pois(
     avoid_polygons: list[dict[str, Any]],
     exclude_poi_ids: set[int] | None = None,
     max_candidates: int = 30,
+    themes: list[str] | None = None,
 ) -> list[POI]:
     min_lng, min_lat, max_lng, max_lat = area.bbox
     fresh_cutoff = utc_now() - timedelta(days=POI_CACHE_TTL_DAYS)
+    active_themes = [t for t in (themes or []) if t in THEME_CATEGORIES]
 
     cached_stmt = select(POI).where(
         POI.latitude >= Decimal(f"{min_lat:.7f}"),
@@ -304,8 +421,17 @@ async def fetch_candidate_pois(
     )
     cached_pois = list((await db.execute(cached_stmt)).scalars().all())
 
-    if len(cached_pois) < MIN_FRESH_CACHE_POIS:
-        elements = await _query_overpass_mirrors(_build_overpass_query(area.bbox))
+    need_overpass = len(cached_pois) < MIN_FRESH_CACHE_POIS
+    if not need_overpass and active_themes:
+        wanted_cats: set[str] = set()
+        for t in active_themes:
+            wanted_cats.update(THEME_CATEGORIES[t])
+        theme_matches = sum(1 for p in cached_pois if p.category in wanted_cats)
+        if theme_matches < MIN_THEME_CACHE_POIS:
+            need_overpass = True
+
+    if need_overpass:
+        elements = await _query_overpass_mirrors(_build_overpass_query(area.bbox, themes=active_themes or None))
         if len(elements) < 5:
             villages = await _query_overpass_mirrors(_build_overpass_query(area.bbox, include_villages_only=True))
             elements = elements + villages
@@ -331,7 +457,7 @@ async def fetch_candidate_pois(
             continue
         if avoid_polygons and point_in_any_polygon(lat, lng, avoid_polygons):
             continue
-        scored.append((_score_poi(poi, transport_mode), poi))
+        scored.append((_score_poi(poi, transport_mode, themes=active_themes or None), poi))
 
     if not scored:
         return []

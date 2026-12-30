@@ -15,7 +15,13 @@ from app.models import Base
 from app.services.valhalla_service import ValhallaRouteResult
 
 
-def make_fake_route(waypoints: list[tuple[float, float]], transport_mode: str, avoid_polygons=None) -> ValhallaRouteResult:
+def make_fake_route(
+    waypoints: list[tuple[float, float]],
+    transport_mode: str,
+    avoid_polygons=None,
+    shaping_points=None,
+    themes=None,
+) -> ValhallaRouteResult:
     coords = [[lng, lat] for lat, lng in waypoints]
     n_legs = max(1, len(waypoints) - 1)
     leg_dists = [15000] * n_legs

@@ -44,6 +44,7 @@ class Trip(Base):
         server_default="car",
     )
     max_passengers: Mapped[int | None] = mapped_column(TinyIntUnsigned, nullable=True, default=None)
+    themes_json: Mapped[list[str] | None] = mapped_column(JSON, nullable=True, default=None)
     start_label: Mapped[str] = mapped_column(String(255), nullable=False)
     start_lat: Mapped[Decimal] = mapped_column(Numeric(10, 7), nullable=False)
     start_lng: Mapped[Decimal] = mapped_column(Numeric(10, 7), nullable=False)

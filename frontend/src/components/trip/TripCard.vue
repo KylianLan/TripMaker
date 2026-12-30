@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Bike, Car, ChevronRight, Clock, Download, Route } from 'lucide-vue-next'
 import type { TripSummary } from '@/types'
-import { formatDate, formatDistance, formatDuration, formatTransportMode, formatTripStatus } from '@/utils/format'
+import { formatDate, formatDistance, formatDuration, formatTransportMode, formatTripStatus, formatTripTheme } from '@/utils/format'
 
 withDefaults(
   defineProps<{
@@ -44,6 +44,16 @@ withDefaults(
             <path d="M13 8h3l2.5 5.5" />
           </svg>
           {{ formatTransportMode(trip.transport_mode) }}
+        </span>
+        <span
+          v-for="theme in (trip.themes ?? []).slice(0, 2)"
+          :key="theme"
+          class="chip"
+        >
+          {{ formatTripTheme(theme) }}
+        </span>
+        <span v-if="(trip.themes?.length ?? 0) > 2" class="chip tabular">
+          +{{ (trip.themes?.length ?? 0) - 2 }}
         </span>
         <span v-if="offline" class="chip chip-success">
           <Download :size="12" :stroke-width="1.5" />

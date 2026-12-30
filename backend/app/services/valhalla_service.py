@@ -102,6 +102,7 @@ async def compute_route(
     transport_mode: str,
     avoid_polygons: list[dict[str, Any]] | None = None,
     shaping_points: dict[int, list[tuple[float, float]]] | None = None,
+    themes: list[str] | None = None,
 ) -> ValhallaRouteResult:
     """Call Valhalla /route for ordered (lat, lng) waypoints with optional through shaping points."""
     if len(waypoints) < 2:
@@ -134,6 +135,16 @@ async def compute_route(
     rings = extract_polygon_rings(avoid_polygons or [])
     if rings:
         body["exclude_polygons"] = rings
+
+    if themes:
+        scenic = any(t in ("forest", "countryside", "villages", "mountains") for t in themes)
+        if scenic and "big_cities" not in themes:
+            if costing == "auto":
+                body["costing_options"] = {"auto": {"use_highways": 0.25}}
+            elif costing == "motorcycle":
+                body["costing_options"] = {"motorcycle": {"use_highways": 0.2, "use_trails": 0.1}}
+        if costing == "bicycle" and "mountains" in themes:
+            body["costing_options"] = {"bicycle": {"use_hills": 0.8}}
 
     url = f"{settings.VALHALLA_URL.rstrip('/')}/route"
     headers = {"User-Agent": settings.USER_AGENT}

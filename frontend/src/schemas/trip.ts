@@ -2,6 +2,17 @@ import { z } from 'zod'
 import { avoidZoneSchema } from './avoidZone'
 
 export const transportModeSchema = z.enum(['car', 'motorcycle', 'bike'])
+export const tripThemeSchema = z.enum([
+  'forest',
+  'countryside',
+  'big_cities',
+  'small_towns',
+  'villages',
+  'sea',
+  'mountains',
+  'heritage',
+  'lakes_rivers',
+])
 
 export const placePointSchema = z.object({
   label: z.string().trim().min(1, 'Lieu requis.'),
@@ -21,6 +32,7 @@ export const generateTripSchema = z.object({
     .max(1440, 'Maximum 24 h.'),
   scheduled_end_at: z.string().optional().nullable(),
   avoid_zones: z.array(avoidZoneSchema).optional(),
+  themes: z.array(tripThemeSchema).max(4, 'Maximum 4 thèmes.').optional(),
 })
 
 export const updateTripSchema = z.object({

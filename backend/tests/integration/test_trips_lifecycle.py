@@ -128,6 +128,7 @@ async def test_full_trip_lifecycle_social_stops_avoid_zones_and_sync(test_env):
         "end": {"label": "Clermont-Ferrand", "latitude": 45.777222, "longitude": 3.087025},
         "max_distance_km": 120,
         "max_duration_minutes": 240,
+        "themes": ["forest", "villages"],
     }
     job = await _generate_and_wait(client, alice["headers"], gen_payload)
     trip_id = job["trip_id"]
@@ -136,6 +137,7 @@ async def test_full_trip_lifecycle_social_stops_avoid_zones_and_sync(test_env):
     # 2. Detail & GPX & navigation bundle & reroute
     detail = (await client.get(f"/api/v1/trips/{trip_id}", headers=alice["headers"])).json()["data"]
     assert detail["transport_mode"] == "car"
+    assert detail["themes"] == ["forest", "villages"]
     assert detail["max_passengers"] == 2
     assert len(detail["stops"]) >= 2
     assert detail["external_gps_links"]["gpx_download_url"] == f"/api/v1/trips/{trip_id}/export/gpx"
@@ -349,6 +351,7 @@ async def test_generation_jobs_list_retry_and_delete(test_env):
         "max_distance_km": 100,
         "max_duration_minutes": 180,
         "avoid_zones": [],
+        "themes": ["sea"],
     }
 
     async with db_module.SessionLocal() as db:
@@ -381,6 +384,7 @@ async def test_generation_jobs_list_retry_and_delete(test_env):
     assert failed_item["status"] == "failed"
     assert failed_item["error_message"] == "Valhalla temporairement indisponible."
     assert failed_item["start_label"] == "Clermont-Ferrand"
+    assert failed_item["themes"] == ["sea"]
 
     # 2. Retry non-failed job -> 409
     r_retry_bad = await client.post(

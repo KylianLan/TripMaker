@@ -171,6 +171,7 @@ def serialize_trip_list_item(trip: Trip, current_user_id: int) -> TripListItemOu
         title=trip.title,
         summary=trip.summary,
         transport_mode=trip.transport_mode,  # type: ignore[arg-type]
+        themes=list(trip.themes_json or []),
         max_passengers=trip.max_passengers,
         status=trip.status,  # type: ignore[arg-type]
         total_distance_meters=trip.total_distance_meters,
@@ -224,6 +225,7 @@ def serialize_trip_detail(trip: Trip, current_user_id: int) -> TripDetailOut:
         title=trip.title,
         summary=trip.summary,
         transport_mode=trip.transport_mode,  # type: ignore[arg-type]
+        themes=list(trip.themes_json or []),
         max_passengers=trip.max_passengers,
         status=trip.status,  # type: ignore[arg-type]
         total_distance_meters=trip.total_distance_meters,
@@ -319,6 +321,7 @@ async def generate_trip(
         "max_duration_minutes": payload.max_duration_minutes,
         "departure_at": to_utc_iso(payload.departure_at) if payload.departure_at else to_utc_iso(utc_now()),
         "avoid_zones": normalized_zones,
+        "themes": list(dict.fromkeys(payload.themes)),
     }
 
     job_id = str(uuid.uuid4())
@@ -454,6 +457,7 @@ def _serialize_generation_job(job: TripGenerationJob) -> TripGenerationJobItemOu
         trip_id=job.trip_id,
         error_message=job.error_message,
         transport_mode=transport_mode,  # type: ignore[arg-type]
+        themes=list(payload.get("themes") or []),
         start_label=str(start_info.get("label") or "Départ"),
         end_label=str(end_info.get("label") or start_info.get("label") or "Arrivée"),
         max_distance_km=max_distance_km,

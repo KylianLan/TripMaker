@@ -30,6 +30,7 @@ import {
   formatDuration,
   formatDurationMinutes,
   formatTransportMode,
+  formatTripTheme,
 } from '@/utils/format'
 
 const router = useRouter()
@@ -352,6 +353,13 @@ onUnmounted(() => {
             <div class="job-badges">
               <span v-if="job.status === 'failed'" class="chip chip-danger">Échec</span>
               <span class="chip">{{ formatTransportMode(job.transport_mode) }}</span>
+              <span
+                v-for="theme in (job.themes ?? []).slice(0, 2)"
+                :key="theme"
+                class="chip"
+              >
+                {{ formatTripTheme(theme) }}
+              </span>
             </div>
             <button
               v-if="job.status !== 'failed'"
@@ -656,6 +664,7 @@ onUnmounted(() => {
 
 .job-badges {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }

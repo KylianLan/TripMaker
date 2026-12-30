@@ -21,6 +21,8 @@ from app.services.geo_utils import (
     tour_length_meters,
 )
 
+from app.services.overpass_service import THEME_LABELS_FR
+
 logger = logging.getLogger(__name__)
 
 
@@ -49,9 +51,26 @@ def _default_story(poi: dict[str, Any]) -> str:
         "volcano": "un site volcanique spectaculaire",
         "gorge": "des gorges impressionnantes",
         "peak": "un sommet panoramique",
+        "ridge": "une crête offrant un beau panorama",
+        "saddle": "un col apprécié pour ses vues",
         "mountain_pass": "un col apprécié pour ses panoramas",
         "ruins": "des vestiges historiques",
         "village": "un village pittoresque",
+        "town": "une petite ville pleine de charme",
+        "city": "une grande ville dynamique",
+        "forest": "un espace boisé idéal pour se ressourcer",
+        "nature_reserve": "une réserve naturelle préservée",
+        "beach": "une plage agréable",
+        "cliff": "des falaises remarquables",
+        "cape": "un cap panoramique",
+        "bay": "une baie ouverte sur le littoral",
+        "lighthouse": "un phare emblématique",
+        "marina": "un port de plaisance animé",
+        "lake": "un lac propice à la détente",
+        "spring": "une source naturelle",
+        "abbey": "une abbaye au patrimoine remarquable",
+        "cathedral": "une cathédrale impressionnante",
+        "memorial": "un site de mémoire",
         "fort": "un site fortifié",
         "archaeological_site": "un site archéologique",
         "cave_entrance": "une curiosité souterraine",
@@ -69,6 +88,7 @@ def _heuristic_trip_selection(
     end_label: str,
     transport_mode: str,
     max_duration_minutes: int,
+    themes: list[str] | None = None,
 ) -> TripSelectionResult:
     is_loop = haversine_meters(start[0], start[1], end[0], end[1]) < LOOP_THRESHOLD_M
     n_stops = min(len(candidates), _target_stop_count(max_duration_minutes, transport_mode, is_loop=is_loop))
@@ -93,8 +113,10 @@ def _heuristic_trip_selection(
         title = f"Boucle autour de {start_label}"
     else:
         title = f"Escapade {start_label} → {end_label}"
+    theme_labels = [THEME_LABELS_FR[t] for t in (themes or []) if t in THEME_LABELS_FR]
+    theme_suffix = f" ({', '.join(theme_labels)})" if theme_labels else ""
     summary = (
-        f"Itinéraire en {mode_fr} sélectionnant {len(ordered)} étape(s) "
+        f"Itinéraire en {mode_fr}{theme_suffix} sélectionnant {len(ordered)} étape(s) "
         f"d'intérêt autour de votre parcours."
     )
 
@@ -172,6 +194,7 @@ def _build_prompt(
     max_distance_km: float,
     max_duration_minutes: int,
     n_stops: int,
+    themes: list[str] | None = None,
 ) -> str:
     mode_fr = {"car": "voiture", "motorcycle": "moto", "bike": "vélo"}.get(transport_mode, transport_mode)
     is_loop = haversine_meters(start[0], start[1], end[0], end[1]) < LOOP_THRESHOLD_M
@@ -196,10 +219,18 @@ def _build_prompt(
             "directions différentes autour du départ afin de former un vrai circuit circulaire et "
             "d'éviter de repasser par la même route à l'aller et au retour.\n"
         )
+    theme_labels = [THEME_LABELS_FR[t] for t in (themes or []) if t in THEME_LABELS_FR]
+    theme_rule = ""
+    if theme_labels:
+        theme_rule = (
+            f"Thèmes souhaités : {', '.join(theme_labels)}. Privilégie les étapes qui correspondent "
+            f"à ces ambiances et reflète ces thèmes dans le titre, le résumé et les récits.\n"
+        )
     return (
         f"Tu es un guide touristique français expert en mini roadtrips.\n"
         f"Conçois un itinéraire en {mode_fr} de « {start_label} » à « {end_label} ».\n"
         f"{loop_rule}"
+        f"{theme_rule}"
         f"Contraintes : distance max {max_distance_km:.0f} km, durée totale max {max_duration_minutes} minutes.\n"
         f"Sélectionne environ {n_stops} étapes UNIQUEMENT parmi les POI réels ci-dessous, dans un ordre géographique logique.\n"
         f"N'invente aucun lieu et utilise les poi_id exacts.\n"
@@ -234,6 +265,7 @@ async def select_trip_stops(
     transport_mode: str,
     max_distance_km: float,
     max_duration_minutes: int,
+    themes: list[str] | None = None,
 ) -> TripSelectionResult:
     if not candidates:
         raise ValueError("Aucun point d'intérêt disponible pour composer ce voyage.")
@@ -241,7 +273,7 @@ async def select_trip_stops(
     is_loop = haversine_meters(start[0], start[1], end[0], end[1]) < LOOP_THRESHOLD_M
     n_stops = min(len(candidates), _target_stop_count(max_duration_minutes, transport_mode, is_loop=is_loop))
     prompt = _build_prompt(
-        candidates, start, end, start_label, end_label, transport_mode, max_distance_km, max_duration_minutes, n_stops
+        candidates, start, end, start_label, end_label, transport_mode, max_distance_km, max_duration_minutes, n_stops, themes=themes
     )
 
     try:
@@ -267,6 +299,7 @@ async def select_trip_stops(
             end_label=end_label,
             transport_mode=transport_mode,
             max_duration_minutes=max_duration_minutes,
+            themes=themes,
         )
 
 

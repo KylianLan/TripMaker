@@ -150,6 +150,7 @@ async def _refine_loop_anti_overlap(
     max_distance_meters: int,
     max_duration_seconds: int,
     total_stop_seconds: int,
+    themes: list[str] | None = None,
 ) -> ValhallaRouteResult:
     """If a loop retraces non-expressway roads, try lateral shaping points on the worst leg."""
     analysis = analyze_non_expressway_overlap(initial_route.raw_response, waypoints)
@@ -194,12 +195,10 @@ async def _refine_loop_anti_overlap(
         if avoid_polygons and point_in_any_polygon(cand[0], cand[1], avoid_polygons):
             continue
         try:
-            trial = await compute_route(
-                waypoints,
-                transport_mode,
-                avoid_polygons,
-                shaping_points={t_idx: [cand]},
-            )
+            route_kwargs: dict[str, Any] = {"shaping_points": {t_idx: [cand]}}
+            if themes:
+                route_kwargs["themes"] = themes
+            trial = await compute_route(waypoints, transport_mode, avoid_polygons, **route_kwargs)
         except ValhallaError as exc:
             logger.debug("Loop shaping candidate failed: %s", exc.message)
             continue
@@ -241,7 +240,11 @@ async def reroute_trip_in_db(
     waypoints.append((float(trip.end_lat), float(trip.end_lng)))
 
     avoid_polygons = [z.polygon_geojson for z in trip.avoid_zones]
-    route = await compute_route(waypoints, trip.transport_mode, avoid_polygons)
+    trip_themes = list(trip.themes_json or [])
+    if trip_themes:
+        route = await compute_route(waypoints, trip.transport_mode, avoid_polygons, themes=trip_themes)
+    else:
+        route = await compute_route(waypoints, trip.transport_mode, avoid_polygons)
 
     is_loop = haversine_meters(waypoints[0][0], waypoints[0][1], waypoints[-1][0], waypoints[-1][1]) < LOOP_THRESHOLD_M
     if is_loop:
@@ -254,6 +257,7 @@ async def reroute_trip_in_db(
             max_distance_meters=trip.max_distance_meters,
             max_duration_seconds=trip.max_duration_seconds,
             total_stop_seconds=total_stop_seconds,
+            themes=trip_themes or None,
         )
 
     trip.total_distance_meters = route.total_distance_meters
@@ -319,18 +323,23 @@ async def run_trip_generation(job_id: str) -> None:
                 )
             avoid_polygons = [z["polygon_geojson"] for z in normalized_zones]
 
+            themes = list(payload.get("themes") or [])
             # Step 1 & 2: Compute search area + fetch POIs (Overpass + cache + shapely filter)
             if not await _set_job_status(db, job, "fetching_pois"):
                 return
             area = compute_search_area(
                 start_lat, start_lng, end_lat, end_lng, max_distance_km, max_duration_minutes, transport_mode
             )
+            poi_kwargs: dict[str, Any] = {}
+            if themes:
+                poi_kwargs["themes"] = themes
             poi_models = await fetch_candidate_pois(
                 db=db,
                 area=area,
                 transport_mode=transport_mode,
                 avoid_polygons=avoid_polygons,
                 max_candidates=30,
+                **poi_kwargs,
             )
             if not poi_models:
                 raise ValueError(
@@ -356,6 +365,9 @@ async def run_trip_generation(job_id: str) -> None:
             # Step 3: Local LLM selection (protected by gpu_semaphore, heuristic fallback)
             if not await _set_job_status(db, job, "llm_selecting"):
                 return
+            llm_kwargs: dict[str, Any] = {}
+            if themes:
+                llm_kwargs["themes"] = themes
             selection = await select_trip_stops(
                 candidates=candidates,
                 start=(start_lat, start_lng),
@@ -365,6 +377,7 @@ async def run_trip_generation(job_id: str) -> None:
                 transport_mode=transport_mode,
                 max_distance_km=max_distance_km,
                 max_duration_minutes=max_duration_minutes,
+                **llm_kwargs,
             )
 
             by_id = {int(c["id"]): c for c in candidates}
@@ -398,7 +411,10 @@ async def run_trip_generation(job_id: str) -> None:
             route: ValhallaRouteResult | None = None
             while True:
                 waypoints = [start_pt] + [(float(s["latitude"]), float(s["longitude"])) for s in selected_stops] + [end_pt]
-                route = await compute_route(waypoints, transport_mode, avoid_polygons)
+                if themes:
+                    route = await compute_route(waypoints, transport_mode, avoid_polygons, themes=themes)
+                else:
+                    route = await compute_route(waypoints, transport_mode, avoid_polygons)
                 total_stop_seconds = sum(int(s["suggested_duration_minutes"]) * 60 for s in selected_stops)
                 over_dist = route.total_distance_meters > max_distance_meters
                 over_dur = (route.total_duration_seconds + total_stop_seconds) > max_duration_seconds
@@ -439,6 +455,7 @@ async def run_trip_generation(job_id: str) -> None:
                     max_distance_meters=max_distance_meters,
                     max_duration_seconds=max_duration_seconds,
                     total_stop_seconds=total_stop_seconds,
+                    themes=themes or None,
                 )
             scheduled_end_at = departure_at + timedelta(seconds=route.total_duration_seconds + total_stop_seconds)
 
@@ -447,6 +464,7 @@ async def run_trip_generation(job_id: str) -> None:
                 title=selection.title,
                 summary=selection.summary,
                 transport_mode=transport_mode,
+                themes_json=themes or None,
                 max_passengers=max_passengers,
                 start_label=start_info["label"],
                 start_lat=Decimal(f"{start_lat:.7f}"),

@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
 import 'dayjs/locale/fr'
 import relativeTime from 'dayjs/plugin/relativeTime'
-import type { AvoidReasonCategory, MemberRole, TransportMode, TripStatus } from '@/types'
+import type { AvoidReasonCategory, MemberRole, TransportMode, TripStatus, TripTheme } from '@/types'
 
 dayjs.locale('fr')
 dayjs.extend(relativeTime)
@@ -99,23 +99,75 @@ export const AVOID_REASON_COLORS: Record<AvoidReasonCategory, string> = {
   other: '#5e554a',
 }
 
+export const TRIP_THEMES: { value: TripTheme; label: string }[] = [
+  { value: 'forest', label: 'Forêt' },
+  { value: 'countryside', label: 'Campagne' },
+  { value: 'big_cities', label: 'Grandes villes' },
+  { value: 'small_towns', label: 'Petites villes' },
+  { value: 'villages', label: 'Villages' },
+  { value: 'sea', label: 'Mer' },
+  { value: 'mountains', label: 'Reliefs' },
+  { value: 'heritage', label: 'Patrimoine' },
+  { value: 'lakes_rivers', label: 'Lacs & rivières' },
+]
+
+export const TRIP_THEME_LABELS: Record<TripTheme, string> = {
+  forest: 'Forêt',
+  countryside: 'Campagne',
+  big_cities: 'Grandes villes',
+  small_towns: 'Petites villes',
+  villages: 'Villages',
+  sea: 'Mer',
+  mountains: 'Reliefs',
+  heritage: 'Patrimoine',
+  lakes_rivers: 'Lacs & rivières',
+}
+
+export function formatTripTheme(theme: string): string {
+  return TRIP_THEME_LABELS[theme as TripTheme] ?? theme
+}
+
 export const STOP_CATEGORY_LABELS: Record<string, string> = {
   viewpoint: 'Panorama',
   castle: 'Château',
   waterfall: 'Cascade',
   village: 'Village',
+  town: 'Petite ville',
+  city: 'Grande ville',
   monument: 'Monument',
   col: 'Col',
+  mountain_pass: 'Col',
   lake: 'Lac',
+  spring: 'Source',
   church: 'Patrimoine religieux',
+  abbey: 'Abbaye',
+  cathedral: 'Cathédrale',
+  memorial: 'Mémorial',
   museum: 'Musée',
   nature: 'Site naturel',
+  nature_reserve: 'Réserve naturelle',
+  forest: 'Forêt',
   park: 'Parc',
   mountain: 'Sommet',
+  peak: 'Sommet',
+  ridge: 'Crête',
+  saddle: 'Col',
+  volcano: 'Volcan',
+  gorge: 'Gorges',
   ruins: 'Ruines',
+  manor: 'Manoir',
+  fort: 'Fort',
+  archaeological_site: 'Site archéologique',
   bridge: 'Pont',
   beach: 'Plage',
+  cliff: 'Falaises',
+  cape: 'Cap',
+  bay: 'Baie',
+  lighthouse: 'Phare',
+  marina: 'Port',
   cave: 'Grotte',
+  cave_entrance: 'Grotte',
+  attraction: 'Attraction',
   other: 'Étape',
 }
 

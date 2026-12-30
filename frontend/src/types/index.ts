@@ -1,4 +1,14 @@
 export type TransportMode = 'car' | 'motorcycle' | 'bike'
+export type TripTheme =
+  | 'forest'
+  | 'countryside'
+  | 'big_cities'
+  | 'small_towns'
+  | 'villages'
+  | 'sea'
+  | 'mountains'
+  | 'heritage'
+  | 'lakes_rivers'
 
 export type TripStatus = 'planned' | 'in_progress' | 'completed' | 'cancelled'
 
@@ -142,6 +152,7 @@ export interface TripSummary {
   title: string
   summary?: string | null
   transport_mode: TransportMode
+  themes?: TripTheme[]
   max_passengers: number | null
   start_label: string
   start_lat?: number
@@ -195,6 +206,7 @@ export interface GenerateTripPayload {
   max_duration_minutes: number
   scheduled_end_at?: string | null
   avoid_zones?: AvoidZoneInput[]
+  themes?: TripTheme[]
 }
 
 export interface GenerationJob {
@@ -215,6 +227,7 @@ export interface GenerationJobItem {
   trip_id?: number | null
   error_message?: string | null
   transport_mode: TransportMode
+  themes?: TripTheme[]
   start_label: string
   end_label: string
   max_distance_km: number

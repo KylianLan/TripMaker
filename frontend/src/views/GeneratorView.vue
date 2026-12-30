@@ -1,7 +1,22 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { AlertCircle, Plus, Repeat, ShieldAlert, Trash2 } from 'lucide-vue-next'
+import {
+  AlertCircle,
+  Building2,
+  Droplets,
+  Home,
+  Landmark,
+  Mountain,
+  Plus,
+  Repeat,
+  ShieldAlert,
+  Store,
+  Trash2,
+  Trees,
+  Waves,
+  Wheat,
+} from 'lucide-vue-next'
 import AppButton from '@/components/common/AppButton.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import VehicleSelector from '@/components/common/VehicleSelector.vue'
@@ -14,9 +29,9 @@ import { generateTripSchema } from '@/schemas/trip'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 import { useTripsStore } from '@/stores/trips'
-import type { AvoidZone, AvoidZoneInput, GeoPlace, TransportMode } from '@/types'
+import type { AvoidZone, AvoidZoneInput, GeoPlace, TransportMode, TripTheme } from '@/types'
 import { extractApiError } from '@/utils/errors'
-import { AVOID_REASON_COLORS, AVOID_REASON_LABELS, formatDurationMinutes } from '@/utils/format'
+import { AVOID_REASON_COLORS, AVOID_REASON_LABELS, TRIP_THEMES, formatDurationMinutes } from '@/utils/format'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -33,6 +48,30 @@ const maxDistanceKm = ref(90)
 const maxDurationMinutes = ref(210)
 const scheduledEndAt = ref('')
 const avoidZones = ref<AvoidZoneInput[]>([])
+const selectedThemes = ref<TripTheme[]>([])
+
+const themeIcons: Record<TripTheme, unknown> = {
+  forest: Trees,
+  countryside: Wheat,
+  big_cities: Building2,
+  small_towns: Store,
+  villages: Home,
+  sea: Waves,
+  mountains: Mountain,
+  heritage: Landmark,
+  lakes_rivers: Droplets,
+}
+
+function toggleTheme(theme: TripTheme): void {
+  if (selectedThemes.value.includes(theme)) {
+    selectedThemes.value = selectedThemes.value.filter((t) => t !== theme)
+    return
+  }
+  if (selectedThemes.value.length >= 4) {
+    return
+  }
+  selectedThemes.value = [...selectedThemes.value, theme]
+}
 
 const showZoneModal = ref(false)
 const submitting = ref(false)
@@ -80,6 +119,11 @@ function applyDraftFromStore(): void {
   if (Array.isArray(p.avoid_zones)) {
     avoidZones.value = p.avoid_zones.map((z) => ({ ...z }))
   }
+  if (Array.isArray(p.themes)) {
+    selectedThemes.value = p.themes.slice(0, 4) as TripTheme[]
+  } else {
+    selectedThemes.value = []
+  }
   replaceFailedJobId.value = draft.replaceFailedJobId ?? null
   activeJob.value = false
   formError.value = null
@@ -125,6 +169,7 @@ async function handleGenerate(): Promise<void> {
     max_duration_minutes: maxDurationMinutes.value,
     scheduled_end_at: scheduledEndAt.value ? new Date(scheduledEndAt.value).toISOString() : null,
     avoid_zones: avoidZones.value,
+    themes: selectedThemes.value,
   })
 
   if (!parsed.success) {
@@ -252,6 +297,34 @@ const existingZonesForEditor = (): AvoidZone[] =>
           v-model="mode"
           v-model:car-capacity="carCapacity"
         />
+      </section>
+
+      <!-- Themes -->
+      <section class="card form-section">
+        <div class="section-head">
+          <div>
+            <h2>Thèmes du voyage</h2>
+            <p class="section-sub">Optionnel — choisissez jusqu’à 4 ambiances.</p>
+          </div>
+          <span v-if="selectedThemes.length > 0" class="chip chip-accent tabular">
+            {{ selectedThemes.length }} / 4
+          </span>
+        </div>
+
+        <div class="themes-grid">
+          <button
+            v-for="theme in TRIP_THEMES"
+            :key="theme.value"
+            type="button"
+            class="theme-chip"
+            :class="{ active: selectedThemes.includes(theme.value) }"
+            :disabled="!selectedThemes.includes(theme.value) && selectedThemes.length >= 4"
+            @click="toggleTheme(theme.value)"
+          >
+            <component :is="themeIcons[theme.value]" :size="15" :stroke-width="1.5" />
+            <span>{{ theme.label }}</span>
+          </button>
+        </div>
       </section>
 
       <!-- Constraints -->
@@ -532,5 +605,47 @@ const existingZonesForEditor = (): AvoidZone[] =>
   gap: 8px;
   font-size: 13px;
   color: var(--text-muted);
+}
+
+.themes-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.theme-chip {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition:
+    color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease);
+}
+
+.theme-chip:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .theme-chip:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+}
+
+.theme-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 </style>

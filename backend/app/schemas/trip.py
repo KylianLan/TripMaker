@@ -10,6 +10,17 @@ from app.schemas.geo import GeoPoint
 from app.schemas.social import TripMemberOut, UserBriefOut
 
 TransportMode = Literal["car", "motorcycle", "bike"]
+TripTheme = Literal[
+    "forest",
+    "countryside",
+    "big_cities",
+    "small_towns",
+    "villages",
+    "sea",
+    "mountains",
+    "heritage",
+    "lakes_rivers",
+]
 TripStatus = Literal["planned", "in_progress", "completed", "cancelled"]
 JobStatus = Literal["queued", "fetching_pois", "llm_selecting", "routing", "completed", "failed"]
 
@@ -23,6 +34,7 @@ class TripGenerateRequest(BaseModel):
     max_duration_minutes: int = Field(..., ge=15, le=1440)
     departure_at: datetime | None = None
     avoid_zones: list[AvoidZoneCreate] = Field(default_factory=list)
+    themes: list[TripTheme] = Field(default_factory=list, max_length=4)
 
 
 class TripGenerateJobResponse(BaseModel):
@@ -48,6 +60,7 @@ class TripGenerationJobItemOut(BaseModel):
     trip_id: int | None = None
     error_message: str | None = None
     transport_mode: TransportMode
+    themes: list[str] = Field(default_factory=list)
     start_label: str
     end_label: str
     max_distance_km: float
@@ -92,6 +105,7 @@ class TripListItemOut(BaseModel):
     title: str
     summary: str | None = None
     transport_mode: TransportMode
+    themes: list[str] = Field(default_factory=list)
     max_passengers: int | None = None
     status: TripStatus
     total_distance_meters: int
@@ -129,6 +143,7 @@ class TripDetailOut(BaseModel):
     title: str
     summary: str | None = None
     transport_mode: TransportMode
+    themes: list[str] = Field(default_factory=list)
     max_passengers: int | None = None
     status: TripStatus
     total_distance_meters: int
