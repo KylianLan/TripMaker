@@ -34,6 +34,7 @@
       ]
     },
     "deep-link:default",
-    "os:default"
+    "os:default",
+    "notification:default"
   ]
 }

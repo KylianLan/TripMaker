@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
+  Bell,
   CheckCircle2,
   ChevronRight,
   Eye,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-vue-next'
 import AppButton from '@/components/common/AppButton.vue'
 import ServerConfigModal from '@/components/common/ServerConfigModal.vue'
+import { ensureNotificationPermission } from '@/composables/useNotifications'
 import { useOfflineSync } from '@/composables/useOfflineSync'
 import { profileSchema } from '@/schemas/auth'
 import { useAuthStore } from '@/stores/auth'
@@ -180,6 +182,17 @@ async function handleRemoveOffline(id: number): Promise<void> {
   settings.notify('Voyage retiré du stockage local.', 'info')
 }
 
+async function toggleNotifications(): Promise<void> {
+  const next = !settings.notificationsEnabled
+  settings.setNotificationsEnabled(next)
+  if (next) {
+    const granted = await ensureNotificationPermission()
+    if (!granted) {
+      settings.notify('Autorisez les notifications dans les réglages du téléphone.', 'warning')
+    }
+  }
+}
+
 async function handleLogout(): Promise<void> {
   await auth.logout()
   void router.replace('/login')
@@ -259,6 +272,25 @@ onMounted(() => {
           role="switch"
           :aria-checked="settings.voiceEnabled"
           @click="settings.setVoiceEnabled(!settings.voiceEnabled)"
+        >
+          <span class="tm-switch-thumb" />
+        </button>
+      </div>
+      <div class="setting-row">
+        <div class="setting-left">
+          <Bell :size="18" :stroke-width="1.5" class="setting-icon" />
+          <div>
+            <div class="row-title">Notifications téléphone</div>
+            <div class="row-sub">Alerte quand un voyage est prêt ou disponible dans l’historique</div>
+          </div>
+        </div>
+        <button
+          type="button"
+          class="tm-switch"
+          :class="{ on: settings.notificationsEnabled }"
+          role="switch"
+          :aria-checked="settings.notificationsEnabled"
+          @click="toggleNotifications"
         >
           <span class="tm-switch-thumb" />
         </button>

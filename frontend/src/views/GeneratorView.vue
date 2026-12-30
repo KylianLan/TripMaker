@@ -34,6 +34,7 @@ import TripDetailSkeleton from '@/components/trip/TripDetailSkeleton.vue'
 import { geoApi } from '@/api/geo'
 import { tripsApi } from '@/api/trips'
 import { useGps } from '@/composables/useGps'
+import { notifyTripGenerated } from '@/composables/useNotifications'
 import { useTripStream } from '@/composables/useTripStream'
 import { generateTripSchema } from '@/schemas/trip'
 import { useAuthStore } from '@/stores/auth'
@@ -275,6 +276,7 @@ async function handleGenerate(): Promise<void> {
       onCompleted: (tripId) => {
         currentJobId.value = null
         void tripsStore.fetchGenerationJobs().catch(() => undefined)
+        void notifyTripGenerated(job.id, startPlace.value?.label)
         settings.notify('Votre itinéraire est prêt.', 'success')
         window.setTimeout(() => {
           void router.replace(`/trips/${tripId}`)

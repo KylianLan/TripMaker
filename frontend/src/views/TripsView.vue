@@ -18,6 +18,7 @@ import {
 import AppButton from '@/components/common/AppButton.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import TripCard from '@/components/trip/TripCard.vue'
+import { notifyTripGenerated } from '@/composables/useNotifications'
 import { useOfflineSync } from '@/composables/useOfflineSync'
 import { useOfflineStore } from '@/stores/offline'
 import { useSettingsStore } from '@/stores/settings'
@@ -96,12 +97,15 @@ function schedulePolling(): void {
 
       let anyCompleted = false
       let anyFailed = false
+      const completedJobs: { id: string; label?: string }[] = []
+      const previousLabels = new Map(tripsStore.generationJobs.map((j) => [j.job_id, j.start_label]))
       for (const id of prevActiveJobIds) {
         if (!currentActiveIds.has(id)) {
           if (currentFailedIds.has(id)) {
             anyFailed = true
           } else {
             anyCompleted = true
+            completedJobs.push({ id, label: previousLabels.get(id) })
           }
         }
       }
@@ -109,6 +113,9 @@ function schedulePolling(): void {
       prevActiveJobIds = currentActiveIds
 
       if (anyCompleted) {
+        for (const item of completedJobs) {
+          void notifyTripGenerated(item.id, item.label)
+        }
         await tripsStore.fetchTrips().catch(() => undefined)
         settings.notify('Votre itinéraire est prêt.', 'success')
       } else if (anyFailed) {

@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { tripsApi } from '@/api/trips'
 import { invitationsApi } from '@/api/invitations'
 import { avoidZonesApi } from '@/api/avoidZones'
+import { scheduleTripHistoryNotification } from '@/composables/useNotifications'
 import type {
   AvoidZoneInput,
   GenerateTripPayload,
@@ -118,7 +119,12 @@ export const useTripsStore = defineStore('trips', () => {
   }
 
   async function completeTrip(id: number): Promise<void> {
+    const title =
+      currentTrip.value?.id === id
+        ? currentTrip.value.title
+        : trips.value.find((t) => t.id === id)?.title ?? 'Votre voyage'
     await tripsApi.complete(id)
+    void scheduleTripHistoryNotification(id, title, new Date())
     trips.value = trips.value.filter((t) => t.id !== id)
     if (currentTrip.value?.id === id) {
       currentTrip.value = { ...currentTrip.value, status: 'completed', completed_at: new Date().toISOString() }

@@ -4,9 +4,11 @@ import { getCurrentServerOrigin, getServerOverride, probeServerHealth, setServer
 import type { ToastMessage } from '@/types'
 
 const VOICE_KEY = 'tm_voice_enabled'
+const NOTIF_KEY = 'tm_notifications_enabled'
 
 export const useSettingsStore = defineStore('settings', () => {
   const voiceEnabled = ref(localStorage.getItem(VOICE_KEY) !== 'false')
+  const notificationsEnabled = ref(localStorage.getItem(NOTIF_KEY) !== 'false')
   const serverOverride = ref(getServerOverride())
   const activeServerUrl = ref(getCurrentServerOrigin())
   const serverReachable = ref<boolean | null>(null)
@@ -17,6 +19,15 @@ export const useSettingsStore = defineStore('settings', () => {
     voiceEnabled.value = enabled
     try {
       localStorage.setItem(VOICE_KEY, enabled ? 'true' : 'false')
+    } catch {
+      // ignore
+    }
+  }
+
+  function setNotificationsEnabled(enabled: boolean): void {
+    notificationsEnabled.value = enabled
+    try {
+      localStorage.setItem(NOTIF_KEY, enabled ? 'true' : 'false')
     } catch {
       // ignore
     }
@@ -49,11 +60,13 @@ export const useSettingsStore = defineStore('settings', () => {
 
   return {
     voiceEnabled,
+    notificationsEnabled,
     serverOverride,
     activeServerUrl,
     serverReachable,
     toasts,
     setVoiceEnabled,
+    setNotificationsEnabled,
     updateServerUrl,
     testServer,
     notify,
