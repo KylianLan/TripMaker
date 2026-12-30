@@ -26,10 +26,12 @@ from app.services.geo_utils import (
     haversine_meters,
     normalize_and_validate_polygon,
     offset_point_meters,
+    optimize_stop_order,
+    order_loop_stops,
     point_in_any_polygon,
     resolve_max_passengers,
 )
-from app.services.ollama_service import select_trip_stops
+from app.services.ollama_service import resolve_llm_config, select_trip_stops
 from app.services.overpass_service import fetch_candidate_pois
 from app.services.valhalla_service import ValhallaError, ValhallaRouteResult, compute_route
 from app.services.wikipedia_service import enrich_pois_parallel
@@ -340,6 +342,17 @@ async def run_trip_generation(job_id: str) -> None:
             themes = list(payload.get("themes") or [])
             avoid_highways = bool(payload.get("avoid_highways", False)) if transport_mode != "bike" else False
             avoid_tolls = bool(payload.get("avoid_tolls", False)) if transport_mode != "bike" else False
+            raw_custom_stops = payload.get("custom_stops") or []
+            custom_stops: list[dict[str, Any]] = []
+            for cs in raw_custom_stops:
+                if isinstance(cs, dict) and cs.get("latitude") is not None and cs.get("longitude") is not None:
+                    custom_stops.append(
+                        {
+                            "label": str(cs.get("label") or "Étape personnalisée").strip()[:255],
+                            "latitude": float(cs["latitude"]),
+                            "longitude": float(cs["longitude"]),
+                        }
+                    )
             # Step 1 & 2: Compute search area + fetch POIs (Overpass + cache + shapely filter)
             if not await _set_job_status(db, job, "fetching_pois"):
                 return
@@ -381,9 +394,11 @@ async def run_trip_generation(job_id: str) -> None:
             # Step 3: Local LLM selection (protected by gpu_semaphore, heuristic fallback)
             if not await _set_job_status(db, job, "llm_selecting"):
                 return
-            llm_kwargs: dict[str, Any] = {}
+            llm_kwargs: dict[str, Any] = {"llm_config": resolve_llm_config(user)}
             if themes:
                 llm_kwargs["themes"] = themes
+            if custom_stops:
+                llm_kwargs["custom_stops"] = custom_stops
             selection = await select_trip_stops(
                 candidates=candidates,
                 start=(start_lat, start_lng),
@@ -418,6 +433,37 @@ async def run_trip_generation(job_id: str) -> None:
                     if stop_d.get("image_url") and not poi_row.image_url:
                         poi_row.image_url = stop_d["image_url"]
 
+            # Merge manual user waypoints (deduplicating LLM stops within 250m of a custom stop)
+            if custom_stops:
+                filtered_stops: list[dict[str, Any]] = []
+                for s in selected_stops:
+                    slat, slng = float(s["latitude"]), float(s["longitude"])
+                    if any(haversine_meters(slat, slng, cs["latitude"], cs["longitude"]) < 250.0 for cs in custom_stops):
+                        continue
+                    filtered_stops.append(s)
+                for cs in custom_stops:
+                    filtered_stops.append(
+                        {
+                            "id": None,
+                            "name": cs["label"],
+                            "category": "custom",
+                            "latitude": cs["latitude"],
+                            "longitude": cs["longitude"],
+                            "ai_story": "Étape ajoutée manuellement.",
+                            "suggested_duration_minutes": 30 if transport_mode != "bike" else 20,
+                            "is_custom": True,
+                        }
+                    )
+                pts = [(float(s["latitude"]), float(s["longitude"])) for s in filtered_stops]
+                if len(pts) >= 2:
+                    if area.is_loop:
+                        order = order_loop_stops((start_lat, start_lng), pts)
+                    else:
+                        order = optimize_stop_order((start_lat, start_lng), pts, (end_lat, end_lng))
+                    selected_stops = [filtered_stops[i] for i in order]
+                else:
+                    selected_stops = filtered_stops
+
             # Step 5: Valhalla routing + constraint reduction pass
             if not await _set_job_status(db, job, "routing"):
                 return
@@ -444,7 +490,15 @@ async def run_trip_generation(job_id: str) -> None:
                         severely_over_dur = (route.total_duration_seconds + total_stop_seconds) > max_duration_seconds * 1.25
                         if not (severely_over_dist or severely_over_dur):
                             break
-                    drop_idx = _choose_stop_to_drop(start_pt, selected_stops, end_pt, area.is_loop)
+                    non_custom_indices = [idx for idx, s in enumerate(selected_stops) if not s.get("is_custom")]
+                    if not non_custom_indices:
+                        break
+                    if len(non_custom_indices) == len(selected_stops):
+                        drop_idx = _choose_stop_to_drop(start_pt, selected_stops, end_pt, area.is_loop)
+                    else:
+                        non_custom_stops = [selected_stops[idx] for idx in non_custom_indices]
+                        rel_drop = _most_excentric_index(start_pt, non_custom_stops, end_pt)
+                        drop_idx = non_custom_indices[rel_drop]
                     logger.info(
                         "Dropping stop '%s' to meet bounds (dist=%dm/%dm, dur=%ds/%ds)",
                         selected_stops[drop_idx]["name"],
@@ -515,7 +569,7 @@ async def run_trip_generation(job_id: str) -> None:
                 db.add(
                     TripStop(
                         trip_id=trip.id,
-                        poi_id=int(stop_d["id"]),
+                        poi_id=int(stop_d["id"]) if stop_d.get("id") is not None else None,
                         position=pos,
                         name=stop_d["name"],
                         category=stop_d["category"],

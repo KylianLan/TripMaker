@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   CheckCircle2,
   ChevronRight,
+  Eye,
+  EyeOff,
   HardDrive,
   History,
   LogOut,
@@ -11,6 +13,7 @@ import {
   Plus,
   RefreshCw,
   Server,
+  Sparkles,
   Trash2,
   Volume2,
   XCircle,
@@ -22,6 +25,7 @@ import { profileSchema } from '@/schemas/auth'
 import { useAuthStore } from '@/stores/auth'
 import { useOfflineStore } from '@/stores/offline'
 import { useSettingsStore } from '@/stores/settings'
+import type { LlmProvider } from '@/types'
 import { extractApiError } from '@/utils/errors'
 import { formatDateTime, formatDistance, formatTransportMode } from '@/utils/format'
 
@@ -39,6 +43,91 @@ const profileError = ref<string | null>(null)
 const showServerModal = ref(false)
 const testingServer = ref(false)
 const serverTest = ref<'ok' | 'fail' | null>(null)
+
+const llmProvider = ref<LlmProvider>((auth.user?.llm_provider as LlmProvider) ?? 'ollama')
+const llmModel = ref(auth.user?.llm_model ?? '')
+const llmBaseUrl = ref(auth.user?.llm_base_url ?? '')
+const llmApiKeyInput = ref('')
+const showApiKey = ref(false)
+const savingLlm = ref(false)
+const llmError = ref<string | null>(null)
+
+const llmProviderOptions: { value: LlmProvider; label: string; defaultModel: string; hint?: string }[] = [
+  { value: 'ollama', label: 'Ollama local (serveur)', defaultModel: 'qwen2.5:3b' },
+  {
+    value: 'gemini',
+    label: 'Google Gemini',
+    defaultModel: 'gemini-2.5-flash',
+    hint: 'Clé gratuite disponible sur aistudio.google.com.',
+  },
+  { value: 'grok', label: 'Grok (xAI)', defaultModel: 'grok-3-mini' },
+  { value: 'groq', label: 'Groq', defaultModel: 'llama-3.3-70b-versatile' },
+  { value: 'openai', label: 'OpenAI', defaultModel: 'gpt-4o-mini' },
+  { value: 'custom', label: 'Autre (compatible OpenAI)', defaultModel: 'gpt-4o-mini' },
+]
+
+const selectedLlmMeta = computed(
+  () => llmProviderOptions.find((o) => o.value === llmProvider.value) ?? llmProviderOptions[0],
+)
+
+watch(
+  () => auth.user,
+  (u) => {
+    if (!u) return
+    name.value = u.name
+    defaultCarCapacity.value = u.default_car_capacity
+    llmProvider.value = (u.llm_provider as LlmProvider) ?? 'ollama'
+    llmModel.value = u.llm_model ?? ''
+    llmBaseUrl.value = u.llm_base_url ?? ''
+  },
+)
+
+async function saveLlmSettings(): Promise<void> {
+  llmError.value = null
+  if (llmProvider.value === 'custom' && !llmBaseUrl.value.trim()) {
+    llmError.value = 'Veuillez renseigner une URL de base (https://...).'
+    return
+  }
+  savingLlm.value = true
+  try {
+    const payload: {
+      llm_provider: LlmProvider
+      llm_model: string | null
+      llm_base_url: string | null
+      llm_api_key?: string | null
+    } = {
+      llm_provider: llmProvider.value,
+      llm_model: llmModel.value.trim() || '',
+      llm_base_url: llmProvider.value === 'custom' ? llmBaseUrl.value.trim() : '',
+    }
+    if (llmApiKeyInput.value.trim()) {
+      payload.llm_api_key = llmApiKeyInput.value.trim()
+    }
+    await auth.updateProfile(payload)
+    llmApiKeyInput.value = ''
+    showApiKey.value = false
+    settings.notify('Paramètres IA enregistrés.', 'success')
+  } catch (err) {
+    llmError.value = extractApiError(err, 'Enregistrement impossible.').message
+  } finally {
+    savingLlm.value = false
+  }
+}
+
+async function clearLlmApiKey(): Promise<void> {
+  llmError.value = null
+  savingLlm.value = true
+  try {
+    await auth.updateProfile({ llm_api_key: '', llm_provider: 'ollama' })
+    llmApiKeyInput.value = ''
+    llmProvider.value = 'ollama'
+    settings.notify('Clé API supprimée. Retour sur Ollama local.', 'info')
+  } catch (err) {
+    llmError.value = extractApiError(err, 'Suppression impossible.').message
+  } finally {
+    savingLlm.value = false
+  }
+}
 
 function stepCapacity(delta: number): void {
   defaultCarCapacity.value = Math.max(1, Math.min(9, defaultCarCapacity.value + delta))
@@ -174,6 +263,102 @@ onMounted(() => {
           <span class="switch-thumb" />
         </button>
       </div>
+    </section>
+
+    <!-- AI provider configuration -->
+    <section class="card panel">
+      <div class="panel-head">
+        <div class="setting-left">
+          <Sparkles :size="18" :stroke-width="1.5" class="setting-icon" />
+          <h2>Intelligence artificielle</h2>
+        </div>
+        <span v-if="auth.user?.has_llm_api_key" class="status-ok">
+          <CheckCircle2 :size="15" :stroke-width="1.5" />
+          Clé enregistrée
+        </span>
+      </div>
+
+      <form class="form" novalidate @submit.prevent="saveLlmSettings">
+        <div class="field">
+          <label class="field-label" for="prof-llm-provider">Fournisseur IA</label>
+          <select id="prof-llm-provider" v-model="llmProvider" class="input">
+            <option v-for="opt in llmProviderOptions" :key="opt.value" :value="opt.value">
+              {{ opt.label }}
+            </option>
+          </select>
+          <span v-if="selectedLlmMeta.hint" class="field-hint">{{ selectedLlmMeta.hint }}</span>
+        </div>
+
+        <template v-if="llmProvider !== 'ollama'">
+          <div class="field">
+            <label class="field-label" for="prof-llm-key">Clé API</label>
+            <div class="key-input-wrap">
+              <input
+                id="prof-llm-key"
+                v-model="llmApiKeyInput"
+                :type="showApiKey ? 'text' : 'password'"
+                class="input key-input"
+                autocomplete="off"
+                :placeholder="
+                  auth.user?.llm_api_key_hint
+                    ? `Actuelle : ${auth.user.llm_api_key_hint} (laisser vide pour conserver)`
+                    : 'Collez votre clé API...'
+                "
+              />
+              <button
+                type="button"
+                class="key-toggle"
+                :aria-label="showApiKey ? 'Masquer la clé' : 'Afficher la clé'"
+                @click="showApiKey = !showApiKey"
+              >
+                <EyeOff v-if="showApiKey" :size="16" :stroke-width="1.5" />
+                <Eye v-else :size="16" :stroke-width="1.5" />
+              </button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="prof-llm-model">Modèle (optionnel)</label>
+            <input
+              id="prof-llm-model"
+              v-model="llmModel"
+              type="text"
+              class="input"
+              maxlength="120"
+              :placeholder="selectedLlmMeta.defaultModel"
+            />
+          </div>
+
+          <div v-if="llmProvider === 'custom'" class="field">
+            <label class="field-label" for="prof-llm-url">URL de base (compatible OpenAI)</label>
+            <input
+              id="prof-llm-url"
+              v-model="llmBaseUrl"
+              type="url"
+              class="input"
+              maxlength="255"
+              placeholder="https://api.exemple.com/v1"
+            />
+          </div>
+        </template>
+
+        <span v-if="llmError" class="field-error">{{ llmError }}</span>
+
+        <div class="btn-row">
+          <AppButton type="submit" variant="primary" :loading="savingLlm">
+            Enregistrer l’IA
+          </AppButton>
+          <AppButton
+            v-if="auth.user?.has_llm_api_key"
+            type="button"
+            variant="danger"
+            :loading="savingLlm"
+            @click="clearLlmApiKey"
+          >
+            Supprimer la clé
+          </AppButton>
+        </div>
+      </form>
     </section>
 
     <!-- Server configuration -->
@@ -408,7 +593,39 @@ onMounted(() => {
 
 .btn-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.key-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.key-input {
+  padding-right: 44px;
+}
+
+.key-toggle {
+  position: absolute;
+  right: 6px;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .key-toggle:hover {
+    color: var(--text);
+    background: var(--surface-raised);
+  }
 }
 
 .status-ok,

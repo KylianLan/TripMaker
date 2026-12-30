@@ -8,6 +8,8 @@ import {
   Droplets,
   Home,
   Landmark,
+  Map as MapIcon,
+  MapPin,
   Mountain,
   Plus,
   Receipt,
@@ -23,9 +25,12 @@ import AppButton from '@/components/common/AppButton.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import VehicleSelector from '@/components/common/VehicleSelector.vue'
 import PlaceAutocomplete from '@/components/trip/PlaceAutocomplete.vue'
+import PointPickerModal from '@/components/trip/PointPickerModal.vue'
 import AvoidZoneEditor from '@/components/trip/AvoidZoneEditor.vue'
 import GenerationProgress from '@/components/trip/GenerationProgress.vue'
+import { geoApi } from '@/api/geo'
 import { tripsApi } from '@/api/trips'
+import { useGps } from '@/composables/useGps'
 import { useTripStream } from '@/composables/useTripStream'
 import { generateTripSchema } from '@/schemas/trip'
 import { useAuthStore } from '@/stores/auth'
@@ -40,12 +45,16 @@ const auth = useAuthStore()
 const settings = useSettingsStore()
 const tripsStore = useTripsStore()
 const stream = useTripStream()
+const gps = useGps()
 
 const mode = ref<TransportMode>('car')
 const carCapacity = ref<number>(auth.user?.default_car_capacity ?? 5)
 const startPlace = ref<GeoPlace | null>(null)
 const endPlace = ref<GeoPlace | null>(null)
 const isLoop = ref(true)
+const customStops = ref<GeoPlace[]>([])
+const customStopDraft = ref<GeoPlace | null>(null)
+const showPointPicker = ref(false)
 const maxDistanceKm = ref(90)
 const maxDurationMinutes = ref(210)
 const scheduledEndAt = ref('')
@@ -130,14 +139,71 @@ function applyDraftFromStore(): void {
   }
   avoidHighways.value = Boolean(p.avoid_highways)
   avoidTolls.value = Boolean(p.avoid_tolls)
+  if (Array.isArray(p.custom_stops)) {
+    customStops.value = p.custom_stops.slice(0, 5).map((s) => ({ ...s }))
+  } else {
+    customStops.value = []
+  }
   replaceFailedJobId.value = draft.replaceFailedJobId ?? null
   activeJob.value = false
   formError.value = null
   tripsStore.clearDraftGenerate()
 }
 
+function addCustomStop(place: GeoPlace | null): void {
+  if (!place) return
+  if (customStops.value.length >= 5) {
+    settings.notify('Maximum 5 points de passage souhaités.', 'warning')
+    customStopDraft.value = null
+    return
+  }
+  const exists = customStops.value.some(
+    (s) => Math.abs(s.latitude - place.latitude) < 1e-4 && Math.abs(s.longitude - place.longitude) < 1e-4,
+  )
+  if (!exists) {
+    customStops.value = [...customStops.value, place]
+  }
+  customStopDraft.value = null
+}
+
+function handlePointPicked(place: GeoPlace): void {
+  addCustomStop(place)
+  showPointPicker.value = false
+}
+
+function removeCustomStop(index: number): void {
+  customStops.value = customStops.value.filter((_, idx) => idx !== index)
+}
+
+async function initCurrentDeparture(): Promise<void> {
+  if (startPlace.value) return
+  try {
+    const coords = await gps.getCurrentPosition()
+    if (startPlace.value) return
+    let label = `Ma position (${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)})`
+    try {
+      const rev = await geoApi.reverse(coords.latitude, coords.longitude)
+      if (rev.label) label = rev.label
+    } catch {
+      // Fallback to coordinates label
+    }
+    if (!startPlace.value) {
+      startPlace.value = {
+        label,
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+      }
+    }
+  } catch {
+    // Silently ignore GPS errors/denials on auto-init
+  }
+}
+
 onMounted(() => {
   applyDraftFromStore()
+  if (!startPlace.value) {
+    void initCurrentDeparture()
+  }
 })
 
 watch(
@@ -178,6 +244,7 @@ async function handleGenerate(): Promise<void> {
     themes: selectedThemes.value,
     avoid_highways: mode.value !== 'bike' ? avoidHighways.value : false,
     avoid_tolls: mode.value !== 'bike' ? avoidTolls.value : false,
+    custom_stops: customStops.value,
   })
 
   if (!parsed.success) {
@@ -296,6 +363,56 @@ const existingZonesForEditor = (): AvoidZone[] =>
           label="Point d’arrivée"
           placeholder="Destination"
         />
+      </section>
+
+      <!-- Custom must-visit waypoints -->
+      <section class="card form-section">
+        <div class="section-head">
+          <div>
+            <h2>Points de passage souhaités</h2>
+            <p class="section-sub">Optionnel — jusqu’à 5 étapes imposées sur le trajet.</p>
+          </div>
+          <AppButton
+            variant="secondary"
+            size="sm"
+            :disabled="customStops.length >= 5"
+            @click="showPointPicker = true"
+          >
+            <MapIcon :size="15" :stroke-width="1.5" />
+            Sur la carte
+          </AppButton>
+        </div>
+
+        <PlaceAutocomplete
+          v-if="customStops.length < 5"
+          id="gen-custom-stop"
+          :model-value="customStopDraft"
+          label="Ajouter un lieu"
+          placeholder="Rechercher une ville, un village, un site..."
+          @update:model-value="addCustomStop"
+        />
+
+        <ul v-if="customStops.length > 0" class="zones-list">
+          <li v-for="(stop, idx) in customStops" :key="`${stop.latitude}-${stop.longitude}-${idx}`" class="zone-row">
+            <MapPin :size="15" :stroke-width="1.5" class="custom-pin" />
+            <div class="zone-text">
+              <span class="zone-label">{{ stop.label }}</span>
+              <span class="zone-meta tabular">{{ stop.latitude.toFixed(4) }}, {{ stop.longitude.toFixed(4) }}</span>
+            </div>
+            <button
+              type="button"
+              class="zone-del"
+              aria-label="Retirer le point de passage"
+              @click="removeCustomStop(idx)"
+            >
+              <Trash2 :size="15" :stroke-width="1.5" />
+            </button>
+          </li>
+        </ul>
+        <p v-else class="empty-zones">
+          <MapPin :size="15" :stroke-width="1.5" />
+          Aucun point de passage imposé.
+        </p>
       </section>
 
       <!-- Vehicle & capacity -->
@@ -478,6 +595,12 @@ const existingZonesForEditor = (): AvoidZone[] =>
         @cancel="showZoneModal = false"
       />
     </AppModal>
+
+    <PointPickerModal
+      :open="showPointPicker"
+      @close="showPointPicker = false"
+      @select="handlePointPicked"
+    />
   </div>
 </template>
 
@@ -635,6 +758,11 @@ const existingZonesForEditor = (): AvoidZone[] =>
   gap: 8px;
   font-size: 13px;
   color: var(--text-muted);
+}
+
+.custom-pin {
+  color: var(--accent);
+  flex-shrink: 0;
 }
 
 .themes-grid {

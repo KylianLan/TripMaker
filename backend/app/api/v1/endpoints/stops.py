@@ -15,7 +15,7 @@ from app.core.security import utc_now
 from app.models.user import User
 from app.schemas.trip import ReorderStopsRequest, TripDetailResponse
 from app.services.geo_utils import compute_search_area
-from app.services.ollama_service import pick_alternative_stop
+from app.services.ollama_service import pick_alternative_stop, resolve_llm_config
 from app.services.overpass_service import fetch_candidate_pois
 from app.services.trip_generator import reroute_trip_in_db
 from app.services.valhalla_service import ValhallaError
@@ -143,7 +143,12 @@ async def regenerate_stop(
         for p in candidate_models
     ]
 
-    choice, model_used = await pick_alternative_stop(candidates, target.name, trip.transport_mode)
+    choice, model_used = await pick_alternative_stop(
+        candidates,
+        target.name,
+        trip.transport_mode,
+        llm_config=resolve_llm_config(user),
+    )
     chosen_dict = dict(next(c for c in candidates if int(c["id"]) == choice.poi_id))
     await enrich_pois_parallel([chosen_dict])
 

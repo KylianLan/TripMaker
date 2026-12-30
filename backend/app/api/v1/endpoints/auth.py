@@ -126,6 +126,17 @@ def _build_login_response(token: str, user: User) -> LoginResponse:
     )
 
 
+def _mask_api_key(key: str | None) -> str | None:
+    if not key:
+        return None
+    cleaned = key.strip()
+    if not cleaned:
+        return None
+    if len(cleaned) >= 10:
+        return f"{cleaned[:4]}••••{cleaned[-4:]}"
+    return "••••"
+
+
 def _build_profile(user: User) -> UserProfileOut:
     return UserProfileOut(
         id=user.id,
@@ -134,6 +145,11 @@ def _build_profile(user: User) -> UserProfileOut:
         default_car_capacity=user.default_car_capacity,
         email_verified=user.email_verified_at is not None,
         google_linked=bool(user.google_id),
+        llm_provider=user.llm_provider or "ollama",
+        llm_model=user.llm_model,
+        llm_base_url=user.llm_base_url,
+        has_llm_api_key=bool(user.llm_api_key),
+        llm_api_key_hint=_mask_api_key(user.llm_api_key),
         created_at=to_utc_iso(user.created_at) or "",
     )
 
@@ -260,6 +276,21 @@ async def update_me(
         user.name = payload.name.strip()
     if payload.default_car_capacity is not None:
         user.default_car_capacity = payload.default_car_capacity
+    if payload.llm_provider is not None:
+        user.llm_provider = payload.llm_provider
+    if payload.llm_model is not None:
+        user.llm_model = payload.llm_model.strip() or None
+    if payload.llm_base_url is not None:
+        base_url = payload.llm_base_url.strip()
+        if base_url and not (base_url.startswith("https://") or base_url.startswith("http://")):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="L'URL de base de l'IA doit commencer par http:// ou https://.",
+            )
+        user.llm_base_url = base_url.rstrip("/") if base_url else None
+    if payload.llm_api_key is not None:
+        api_key = payload.llm_api_key.strip()
+        user.llm_api_key = api_key or None
     await db.commit()
     await db.refresh(user)
     return _build_profile(user)

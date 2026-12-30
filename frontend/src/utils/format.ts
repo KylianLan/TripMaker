@@ -168,6 +168,7 @@ export const STOP_CATEGORY_LABELS: Record<string, string> = {
   cave: 'Grotte',
   cave_entrance: 'Grotte',
   attraction: 'Attraction',
+  custom: 'Étape personnalisée',
   other: 'Étape',
 }
 

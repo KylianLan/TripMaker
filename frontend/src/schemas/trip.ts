@@ -35,6 +35,7 @@ export const generateTripSchema = z.object({
   themes: z.array(tripThemeSchema).max(4, 'Maximum 4 thèmes.').optional(),
   avoid_highways: z.boolean().optional(),
   avoid_tolls: z.boolean().optional(),
+  custom_stops: z.array(placePointSchema).max(5, 'Maximum 5 points de passage.').optional(),
 })
 
 export const updateTripSchema = z.object({

@@ -2,7 +2,6 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  Check,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -14,7 +13,6 @@ import {
   Trash2,
   Users,
   WifiOff,
-  X,
 } from 'lucide-vue-next'
 import AppButton from '@/components/common/AppButton.vue'
 import AppModal from '@/components/common/AppModal.vue'
@@ -60,19 +58,12 @@ const showEditModal = ref(false)
 const showZoneModal = ref(false)
 const showDeleteConfirm = ref(false)
 
-import { nextTick } from 'vue'
-
 const editTitle = ref('')
 const editMode = ref<TransportMode>('car')
 const editCapacity = ref(5)
 const editAvoidHighways = ref(false)
 const editAvoidTolls = ref(false)
 const savingEdit = ref(false)
-
-const isRenaming = ref(false)
-const renameValue = ref('')
-const renameInputRef = ref<HTMLInputElement | null>(null)
-const savingRename = ref(false)
 
 const editingZone = ref<AvoidZone | null>(null)
 const savingZone = ref(false)
@@ -168,43 +159,6 @@ async function saveEdit(): Promise<void> {
     settings.notify(extractApiError(err, 'Modification impossible.').message, 'danger')
   } finally {
     savingEdit.value = false
-  }
-}
-
-async function startRename(): Promise<void> {
-  if (!trip.value) return
-  renameValue.value = trip.value.title
-  isRenaming.value = true
-  await nextTick()
-  renameInputRef.value?.focus()
-  renameInputRef.value?.select()
-}
-
-function cancelRename(): void {
-  isRenaming.value = false
-  renameValue.value = ''
-}
-
-async function saveRename(): Promise<void> {
-  if (!trip.value || savingRename.value) return
-  const cleaned = renameValue.value.trim()
-  if (!cleaned) {
-    settings.notify('Le titre du voyage ne peut pas être vide.', 'warning')
-    return
-  }
-  if (cleaned === trip.value.title) {
-    isRenaming.value = false
-    return
-  }
-  savingRename.value = true
-  try {
-    await tripsStore.updateTrip(trip.value.id, { title: cleaned })
-    isRenaming.value = false
-    settings.notify('Nom du voyage mis à jour.', 'success')
-  } catch (err) {
-    settings.notify(extractApiError(err, 'Modification du nom impossible.').message, 'danger')
-  } finally {
-    savingRename.value = false
   }
 }
 
@@ -361,43 +315,15 @@ onMounted(() => {
           <section class="card summary-card">
             <div class="title-row">
               <div class="title-block">
-                <form v-if="isRenaming" class="inline-rename-form" @submit.prevent="saveRename">
-                  <input
-                    ref="renameInputRef"
-                    v-model="renameValue"
-                    type="text"
-                    class="input inline-rename-input"
-                    maxlength="180"
-                    aria-label="Nouveau nom du voyage"
-                    @keydown.esc.prevent="cancelRename"
-                  />
-                  <button
-                    type="submit"
-                    class="mini-btn mini-confirm"
-                    aria-label="Enregistrer le nom"
-                    :disabled="savingRename"
-                  >
-                    <Check :size="15" :stroke-width="1.5" />
-                  </button>
-                  <button
-                    type="button"
-                    class="mini-btn"
-                    aria-label="Annuler"
-                    :disabled="savingRename"
-                    @click="cancelRename"
-                  >
-                    <X :size="15" :stroke-width="1.5" />
-                  </button>
-                </form>
-                <div v-else class="heading-wrap">
+                <div class="heading-wrap">
                   <h2 class="trip-heading">{{ trip.title }}</h2>
                   <button
                     v-if="isCreator && !loadedOffline"
                     type="button"
                     class="mini-btn rename-trigger"
-                    aria-label="Renommer le voyage"
-                    title="Renommer le voyage"
-                    @click="startRename"
+                    aria-label="Modifier le voyage"
+                    title="Modifier le voyage"
+                    @click="openEdit"
                   >
                     <Pencil :size="14" :stroke-width="1.5" />
                   </button>
@@ -717,26 +643,6 @@ onMounted(() => {
 .rename-trigger {
   flex-shrink: 0;
   margin-top: 1px;
-}
-
-.inline-rename-form {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.inline-rename-input {
-  flex: 1;
-  min-width: 0;
-  min-height: 36px;
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.mini-confirm {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: var(--accent-soft);
 }
 
 .trip-heading {

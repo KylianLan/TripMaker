@@ -1,4 +1,5 @@
 export type TransportMode = 'car' | 'motorcycle' | 'bike'
+export type LlmProvider = 'ollama' | 'gemini' | 'grok' | 'groq' | 'openai' | 'custom'
 export type TripTheme =
   | 'forest'
   | 'countryside'
@@ -36,6 +37,12 @@ export interface User {
   email_verified_at?: string | null
   default_car_capacity: number
   google_id?: string | null
+  google_linked?: boolean
+  llm_provider?: LlmProvider
+  llm_model?: string | null
+  llm_base_url?: string | null
+  has_llm_api_key?: boolean
+  llm_api_key_hint?: string | null
   last_login_at?: string | null
   created_at?: string
 }
@@ -217,6 +224,7 @@ export interface GenerateTripPayload {
   themes?: TripTheme[]
   avoid_highways?: boolean
   avoid_tolls?: boolean
+  custom_stops?: GeoPlace[]
 }
 
 export interface GenerationJob {

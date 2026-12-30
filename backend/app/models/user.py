@@ -25,6 +25,10 @@ class User(Base):
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True, default=None)
     google_id: Mapped[str | None] = mapped_column(String(255), nullable=True, unique=True, default=None)
     default_car_capacity: Mapped[int] = mapped_column(TinyIntUnsigned, nullable=False, default=5, server_default="5")
+    llm_provider: Mapped[str | None] = mapped_column(String(32), nullable=True, default=None)
+    llm_model: Mapped[str | None] = mapped_column(String(120), nullable=True, default=None)
+    llm_api_key: Mapped[str | None] = mapped_column(String(512), nullable=True, default=None)
+    llm_base_url: Mapped[str | None] = mapped_column(String(255), nullable=True, default=None)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, server_default=func.now()

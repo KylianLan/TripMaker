@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -24,6 +25,61 @@ from app.services.geo_utils import (
 from app.services.overpass_service import THEME_LABELS_FR
 
 logger = logging.getLogger(__name__)
+
+
+PROVIDER_DEFAULTS: dict[str, tuple[str, str]] = {
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"),
+    "grok": ("https://api.x.ai/v1", "grok-3-mini"),
+    "groq": ("https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
+    "openai": ("https://api.openai.com/v1", "gpt-4o-mini"),
+}
+
+
+@dataclass
+class LLMConfig:
+    provider: str = "ollama"
+    model: str = ""
+    api_key: str = ""
+    base_url: str = ""
+
+
+def resolve_llm_config(user: Any | None = None) -> LLMConfig:
+    """Resolve effective LLM configuration: user settings > server env > local Ollama."""
+    if user is not None:
+        u_provider = (getattr(user, "llm_provider", None) or "").strip().lower()
+        u_key = (getattr(user, "llm_api_key", None) or "").strip()
+        u_model = (getattr(user, "llm_model", None) or "").strip()
+        u_base = (getattr(user, "llm_base_url", None) or "").strip().rstrip("/")
+        if u_provider and u_provider != "ollama" and u_key:
+            default_base, default_model = PROVIDER_DEFAULTS.get(u_provider, ("", ""))
+            base_url = u_base or default_base
+            model = u_model or default_model
+            if base_url and model:
+                return LLMConfig(provider=u_provider, model=model, api_key=u_key, base_url=base_url)
+
+    s_provider = (settings.LLM_PROVIDER or "").strip().lower()
+    s_key = (settings.LLM_API_KEY or "").strip()
+    if s_provider and s_provider != "ollama" and s_key:
+        default_base, default_model = PROVIDER_DEFAULTS.get(s_provider, ("", ""))
+        base_url = (settings.LLM_BASE_URL or "").strip().rstrip("/") or default_base
+        model = (settings.LLM_MODEL or "").strip() or default_model
+        if base_url and model:
+            return LLMConfig(provider=s_provider, model=model, api_key=s_key, base_url=base_url)
+
+    return LLMConfig(
+        provider="ollama",
+        model=settings.OLLAMA_MODEL,
+        api_key="",
+        base_url=settings.OLLAMA_BASE_URL.rstrip("/"),
+    )
+
+
+def _strip_json_fences(text: str) -> str:
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
+        cleaned = re.sub(r"\s*```$", "", cleaned)
+    return cleaned.strip()
 
 
 @dataclass
@@ -195,6 +251,7 @@ def _build_prompt(
     max_duration_minutes: int,
     n_stops: int,
     themes: list[str] | None = None,
+    custom_stops: list[dict[str, Any]] | None = None,
 ) -> str:
     mode_fr = {"car": "voiture", "motorcycle": "moto", "bike": "vélo"}.get(transport_mode, transport_mode)
     is_loop = haversine_meters(start[0], start[1], end[0], end[1]) < LOOP_THRESHOLD_M
@@ -226,11 +283,20 @@ def _build_prompt(
             f"Thèmes souhaités : {', '.join(theme_labels)}. Privilégie les étapes qui correspondent "
             f"à ces ambiances et reflète ces thèmes dans le titre, le résumé et les récits.\n"
         )
+    custom_rule = ""
+    if custom_stops:
+        labels = [str(s.get("label") or "").strip() for s in custom_stops if s.get("label")]
+        if labels:
+            custom_rule = (
+                f"Points de passage imposés par l'utilisateur (déjà inclus dans le tracé) : {', '.join(labels)}. "
+                f"Complète harmonieusement le circuit autour de ces étapes et mentionne-les dans le titre ou le résumé si pertinent.\n"
+            )
     return (
-        f"Tu es un guide touristique français expert en mini roadtrips.\n"
+        f"Tu es un guide touristique français expert en roadtrips.\n"
         f"Conçois un itinéraire en {mode_fr} de « {start_label} » à « {end_label} ».\n"
         f"{loop_rule}"
         f"{theme_rule}"
+        f"{custom_rule}"
         f"Contraintes : distance max {max_distance_km:.0f} km, durée totale max {max_duration_minutes} minutes.\n"
         f"Sélectionne environ {n_stops} étapes UNIQUEMENT parmi les POI réels ci-dessous, dans un ordre géographique logique.\n"
         f"N'invente aucun lieu et utilise les poi_id exacts.\n"
@@ -256,6 +322,65 @@ async def _call_ollama_chat(prompt: str, json_schema: dict[str, Any]) -> dict[st
             return resp.json()
 
 
+async def _call_openai_compat_chat(
+    prompt: str,
+    json_schema: dict[str, Any],
+    cfg: LLMConfig,
+) -> str:
+    schema_hint = json.dumps(json_schema, ensure_ascii=False)
+    url = f"{cfg.base_url.rstrip('/')}/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {cfg.api_key}",
+        "Content-Type": "application/json",
+    }
+    body = {
+        "model": cfg.model,
+        "temperature": 0.4,
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {
+                "role": "system",
+                "content": (
+                    "Tu es une API JSON. Réponds UNIQUEMENT par un objet JSON valide "
+                    f"respectant strictement ce schéma :\n{schema_hint}"
+                ),
+            },
+            {"role": "user", "content": prompt},
+        ],
+    }
+    async with httpx.AsyncClient(timeout=90.0) as client:
+        resp = await client.post(url, headers=headers, json=body)
+        resp.raise_for_status()
+        data = resp.json()
+        choices = data.get("choices") or []
+        if not choices:
+            raise ValueError("Réponse vide du fournisseur LLM.")
+        content = (choices[0].get("message") or {}).get("content") or ""
+        return _strip_json_fences(str(content))
+
+
+async def _call_llm(
+    prompt: str,
+    json_schema: dict[str, Any],
+    llm_config: LLMConfig | None = None,
+) -> tuple[str, str]:
+    cfg = llm_config or resolve_llm_config()
+    if cfg.provider != "ollama" and cfg.api_key and cfg.base_url:
+        try:
+            content = await _call_openai_compat_chat(prompt, json_schema, cfg)
+            return content, f"{cfg.provider}:{cfg.model}"
+        except Exception as exc:
+            logger.warning(
+                "External LLM provider '%s' (%s) failed, falling back to local Ollama: %s",
+                cfg.provider,
+                cfg.model,
+                exc,
+            )
+    raw = await _call_ollama_chat(prompt, json_schema)
+    content = (raw.get("message") or {}).get("content") or ""
+    return content, settings.OLLAMA_MODEL
+
+
 async def select_trip_stops(
     candidates: list[dict[str, Any]],
     start: tuple[float, float],
@@ -266,6 +391,8 @@ async def select_trip_stops(
     max_distance_km: float,
     max_duration_minutes: int,
     themes: list[str] | None = None,
+    custom_stops: list[dict[str, Any]] | None = None,
+    llm_config: LLMConfig | None = None,
 ) -> TripSelectionResult:
     if not candidates:
         raise ValueError("Aucun point d'intérêt disponible pour composer ce voyage.")
@@ -273,12 +400,21 @@ async def select_trip_stops(
     is_loop = haversine_meters(start[0], start[1], end[0], end[1]) < LOOP_THRESHOLD_M
     n_stops = min(len(candidates), _target_stop_count(max_duration_minutes, transport_mode, is_loop=is_loop))
     prompt = _build_prompt(
-        candidates, start, end, start_label, end_label, transport_mode, max_distance_km, max_duration_minutes, n_stops, themes=themes
+        candidates,
+        start,
+        end,
+        start_label,
+        end_label,
+        transport_mode,
+        max_distance_km,
+        max_duration_minutes,
+        n_stops,
+        themes=themes,
+        custom_stops=custom_stops,
     )
 
     try:
-        raw = await _call_ollama_chat(prompt, LLMTripOutput.model_json_schema())
-        content = (raw.get("message") or {}).get("content") or ""
+        content, model_used = await _call_llm(prompt, LLMTripOutput.model_json_schema(), llm_config=llm_config)
         parsed = LLMTripOutput.model_validate(json.loads(content))
         validated_stops = _validate_and_order_selection(parsed, candidates, start, end, transport_mode=transport_mode)
         if not validated_stops:
@@ -287,7 +423,7 @@ async def select_trip_stops(
             title=parsed.title.strip()[:180],
             summary=parsed.summary.strip()[:800],
             stops=validated_stops,
-            model_used=settings.OLLAMA_MODEL,
+            model_used=model_used,
         )
     except Exception as exc:
         logger.warning("Ollama trip selection failed, falling back to heuristic: %s", exc)
@@ -307,8 +443,9 @@ async def pick_alternative_stop(
     candidates: list[dict[str, Any]],
     current_stop_name: str,
     transport_mode: str,
+    llm_config: LLMConfig | None = None,
 ) -> tuple[LLMStopChoice, str]:
-    """Select one replacement POI via Ollama with deterministic heuristic fallback."""
+    """Select one replacement POI via configured LLM or Ollama with deterministic heuristic fallback."""
     if not candidates:
         raise ValueError("Aucun point d'intérêt alternatif trouvé à proximité.")
 
@@ -326,8 +463,7 @@ async def pick_alternative_stop(
     by_id = {int(c["id"]): c for c in candidates}
 
     try:
-        raw = await _call_ollama_chat(prompt, LLMAlternativeStopOutput.model_json_schema())
-        content = (raw.get("message") or {}).get("content") or ""
+        content, model_used = await _call_llm(prompt, LLMAlternativeStopOutput.model_json_schema(), llm_config=llm_config)
         parsed = LLMAlternativeStopOutput.model_validate(json.loads(content))
         if parsed.poi_id not in by_id:
             raise ValueError("poi_id alternatif inconnu")
@@ -337,7 +473,7 @@ async def pick_alternative_stop(
                 ai_story=parsed.ai_story.strip()[:600],
                 suggested_duration_minutes=parsed.suggested_duration_minutes,
             ),
-            settings.OLLAMA_MODEL,
+            model_used,
         )
     except Exception as exc:
         logger.warning("Ollama alternative stop failed, falling back to heuristic: %s", exc)

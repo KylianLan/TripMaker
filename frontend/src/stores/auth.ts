@@ -132,6 +132,10 @@ export const useAuthStore = defineStore('auth', () => {
   async function updateProfile(payload: {
     name?: string
     default_car_capacity?: number
+    llm_provider?: User['llm_provider']
+    llm_model?: string | null
+    llm_api_key?: string | null
+    llm_base_url?: string | null
   }): Promise<User> {
     loading.value = true
     try {

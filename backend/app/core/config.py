@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     OLLAMA_MODEL: str = "qwen2.5:3b"
     OLLAMA_TIMEOUT: float = 240.0
 
+    LLM_PROVIDER: str = "ollama"
+    LLM_API_KEY: str = ""
+    LLM_MODEL: str = ""
+    LLM_BASE_URL: str = ""
+
     VALHALLA_URL: str = "https://valhalla1.openstreetmap.de"
     OVERPASS_URLS: list[str] = [
         "https://overpass-api.de/api/interpreter",

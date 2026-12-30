@@ -37,6 +37,7 @@ class TripGenerateRequest(BaseModel):
     themes: list[TripTheme] = Field(default_factory=list, max_length=4)
     avoid_highways: bool = False
     avoid_tolls: bool = False
+    custom_stops: list[GeoPoint] = Field(default_factory=list, max_length=5)
 
 
 class TripGenerateJobResponse(BaseModel):

@@ -504,3 +504,88 @@ async def test_trip_rename_and_route_prefs_update(test_env):
     assert not mock_reroute.call_args.kwargs.get("avoid_highways", False)
     assert mock_reroute.call_args.kwargs.get("avoid_tolls") is True
 
+
+async def test_user_llm_settings_and_custom_stops(test_env):
+    client = test_env["client"]
+    outbox = test_env["outbox"]
+    alice = await register_verify_login(client, outbox, "Alice", "alice-llm@example.com")
+    await _seed_pois()
+
+    # 1. Configure external AI key via PATCH /auth/me (raw key must never be returned)
+    raw_key = "AIzaSySecretKey1234567890"
+    r_prof = await client.patch(
+        "/api/v1/auth/me",
+        headers=alice["headers"],
+        json={"llm_provider": "gemini", "llm_model": "gemini-2.5-flash", "llm_api_key": raw_key},
+    )
+    assert r_prof.status_code == 200, r_prof.text
+    prof = r_prof.json()
+    assert prof["llm_provider"] == "gemini"
+    assert prof["llm_model"] == "gemini-2.5-flash"
+    assert prof["has_llm_api_key"] is True
+    assert raw_key not in r_prof.text
+    assert prof["llm_api_key_hint"] == "AIza••••7890"
+
+    # 2. Invalid base URL -> 422
+    r_bad_url = await client.patch(
+        "/api/v1/auth/me",
+        headers=alice["headers"],
+        json={"llm_provider": "custom", "llm_base_url": "ftp://invalid"},
+    )
+    assert r_bad_url.status_code == 422
+
+    # 3. Generate trip with a manual custom stop
+    mock_route = AsyncMock(side_effect=make_fake_route)
+    with (
+        patch("app.services.overpass_service._query_overpass_mirrors", new=AsyncMock(return_value=[])),
+        patch("app.services.wikipedia_service.enrich_pois_parallel", new=AsyncMock(side_effect=lambda p: p)),
+        patch(
+            "app.services.ollama_service._call_openai_compat_chat",
+            new=AsyncMock(side_effect=RuntimeError("mock external offline")),
+        ),
+        patch("app.services.ollama_service._call_ollama_chat", new=AsyncMock(side_effect=RuntimeError("offline"))),
+        patch("app.services.trip_generator.compute_route", new=mock_route),
+    ):
+        r_gen = await client.post(
+            "/api/v1/trips/generate",
+            headers=alice["headers"],
+            json={
+                "transport_mode": "car",
+                "start": {"label": "Clermont-Ferrand", "latitude": 45.777222, "longitude": 3.087025},
+                "end": {"label": "Clermont-Ferrand", "latitude": 45.777222, "longitude": 3.087025},
+                "max_distance_km": 120,
+                "max_duration_minutes": 240,
+                "custom_stops": [
+                    {"label": "Mon Point Perso", "latitude": 45.6500, "longitude": 3.2000}
+                ],
+            },
+        )
+        assert r_gen.status_code == 202, r_gen.text
+        job_id = r_gen.json()["job_id"]
+        trip_id = None
+        for _ in range(50):
+            rs = await client.get(f"/api/v1/trips/generate/{job_id}", headers=alice["headers"])
+            if rs.json()["status"] == "completed":
+                trip_id = rs.json()["trip_id"]
+                break
+            await asyncio.sleep(0.05)
+        assert trip_id is not None
+
+    r_detail = await client.get(f"/api/v1/trips/{trip_id}", headers=alice["headers"])
+    assert r_detail.status_code == 200
+    stops = r_detail.json()["data"]["stops"]
+    custom = [s for s in stops if s["name"] == "Mon Point Perso"]
+    assert len(custom) == 1
+    assert custom[0]["category"] == "custom"
+    assert custom[0]["poi_id"] is None
+
+    # 4. Clear API key via empty string
+    r_clear = await client.patch(
+        "/api/v1/auth/me",
+        headers=alice["headers"],
+        json={"llm_api_key": "", "llm_provider": "ollama"},
+    )
+    assert r_clear.status_code == 200
+    assert r_clear.json()["has_llm_api_key"] is False
+    assert r_clear.json()["llm_api_key_hint"] is None
+

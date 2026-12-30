@@ -328,6 +328,7 @@ async def generate_trip(
         "themes": list(dict.fromkeys(payload.themes)),
         "avoid_highways": False if payload.transport_mode == "bike" else bool(payload.avoid_highways),
         "avoid_tolls": False if payload.transport_mode == "bike" else bool(payload.avoid_tolls),
+        "custom_stops": [s.model_dump() for s in payload.custom_stops],
     }
 
     job_id = str(uuid.uuid4())
