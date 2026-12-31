@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Compass, Map, Menu, User, Users, X } from 'lucide-vue-next'
+import { ArrowLeft, Compass, Map, Menu, Radio, User, Users, X } from 'lucide-vue-next'
 import BrandLogo from '@/components/common/BrandLogo.vue'
 import { useFriendsStore } from '@/stores/friends'
+import { useLiveStore } from '@/stores/live'
 import { useTripsStore } from '@/stores/trips'
 import { lockScroll, unlockScroll } from '@/utils/scrollLock'
 
 const route = useRoute()
 const router = useRouter()
 const friendsStore = useFriendsStore()
+const liveStore = useLiveStore()
 const tripsStore = useTripsStore()
 
 const drawerOpen = ref(false)
@@ -20,7 +22,10 @@ const showBack = computed(() => Boolean(route.meta.showBack))
 
 const pendingTripsCount = computed(() => tripsStore.pendingInvitations.length)
 const pendingFriendsCount = computed(() => friendsStore.incoming.length)
-const totalBadges = computed(() => pendingTripsCount.value + pendingFriendsCount.value)
+const pendingLiveSyncCount = computed(() => liveStore.totalPendingSync)
+const totalBadges = computed(
+  () => pendingTripsCount.value + pendingFriendsCount.value + pendingLiveSyncCount.value,
+)
 
 const handleKeydown = (e: KeyboardEvent): void => {
   if (e.key === 'Escape' && drawerOpen.value) {
@@ -57,6 +62,7 @@ onUnmounted(() => {
 
 const tabs = computed(() => [
   { name: 'trips', to: '/', label: 'Voyages', icon: Map, badge: pendingTripsCount.value },
+  { name: 'live-map', to: '/live', label: 'Carte live', icon: Radio, badge: pendingLiveSyncCount.value },
   { name: 'generate', to: '/generate', label: 'Générer', icon: Compass, badge: 0 },
   { name: 'friends', to: '/friends', label: 'Amis', icon: Users, badge: pendingFriendsCount.value },
   { name: 'profile', to: '/profile', label: 'Profil', icon: User, badge: 0 },
@@ -96,7 +102,7 @@ function goBack(): void {
         >
           <component :is="tab.icon" :size="18" :stroke-width="1.5" />
           <span>{{ tab.label }}</span>
-          <span v-if="tab.badge > 0" class="nav-badge tabular">{{ tab.badge }}</span>
+          <span v-if="tab.badge > 0" class="nav-badge mono">{{ tab.badge }}</span>
         </RouterLink>
       </nav>
     </aside>
@@ -113,7 +119,7 @@ function goBack(): void {
               :aria-expanded="drawerOpen"
               @click="drawerOpen = true"
             >
-              <Menu :size="20" :stroke-width="1.5" />
+              <Menu :size="18" :stroke-width="1.5" />
               <span v-if="totalBadges > 0" class="menu-dot" aria-hidden="true" />
             </button>
             <button
@@ -161,9 +167,9 @@ function goBack(): void {
               :class="{ active: isActive(tab.name) }"
               @click="drawerOpen = false"
             >
-              <component :is="tab.icon" :size="19" :stroke-width="1.5" />
+              <component :is="tab.icon" :size="18" :stroke-width="1.5" />
               <span>{{ tab.label }}</span>
-              <span v-if="tab.badge > 0" class="drawer-badge tabular">{{ tab.badge }}</span>
+              <span v-if="tab.badge > 0" class="drawer-badge mono">{{ tab.badge }}</span>
             </RouterLink>
           </nav>
         </aside>
@@ -219,9 +225,9 @@ function goBack(): void {
 
 .menu-btn {
   position: relative;
-  width: 38px;
-  height: 38px;
-  margin-left: -6px;
+  width: 36px;
+  height: 36px;
+  margin-left: -4px;
   border: none;
   border-radius: var(--radius-control);
   background: transparent;
@@ -238,8 +244,8 @@ function goBack(): void {
 
 .menu-dot {
   position: absolute;
-  top: 7px;
-  right: 7px;
+  top: 6px;
+  right: 6px;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -268,9 +274,8 @@ function goBack(): void {
 }
 
 .topbar-title {
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-size: 16px;
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -315,7 +320,7 @@ function goBack(): void {
   padding: calc(16px + var(--safe-top)) 12px calc(16px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
 }
 
 .drawer-head {
@@ -353,29 +358,33 @@ function goBack(): void {
   gap: 12px;
   min-height: 44px;
   padding: 0 12px;
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
   color: var(--text-secondary);
   text-decoration: none;
   font-size: 15px;
   font-weight: 500;
-  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
 }
 
 .drawer-link.active {
   background: var(--accent-soft);
   color: var(--accent);
+  border-color: rgba(31, 92, 67, 0.16);
 }
 
 .drawer-badge {
   margin-left: auto;
-  min-width: 20px;
   height: 20px;
+  min-width: 20px;
   padding: 0 6px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-text);
-  font-size: 11px;
-  font-weight: 600;
+  border-radius: var(--radius-chip);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -429,15 +438,16 @@ function goBack(): void {
   .rail-link {
     display: flex;
     align-items: center;
-    gap: 10px;
-    height: 40px;
-    padding: 0 10px;
+    gap: 12px;
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid transparent;
     border-radius: var(--radius-control);
     color: var(--text-secondary);
     text-decoration: none;
     font-size: 14px;
     font-weight: 500;
-    transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+    transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -450,29 +460,32 @@ function goBack(): void {
   .rail-link.active {
     background: var(--accent-soft);
     color: var(--accent);
+    border-color: rgba(31, 92, 67, 0.16);
   }
 
   .nav-badge {
     margin-left: auto;
-    min-width: 20px;
     height: 20px;
+    min-width: 20px;
     padding: 0 6px;
-    border-radius: 999px;
-    background: var(--accent);
-    color: var(--accent-text);
-    font-size: 11px;
-    font-weight: 600;
+    border-radius: var(--radius-chip);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
     display: inline-flex;
     align-items: center;
     justify-content: center;
   }
 
   .topbar-inner {
-    padding: 0 28px;
+    padding: 0 24px;
   }
 
   .content {
-    padding: 24px 28px 40px;
+    padding: 24px 24px 40px;
   }
 
   .menu-btn,

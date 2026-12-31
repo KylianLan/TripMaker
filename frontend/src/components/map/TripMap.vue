@@ -14,15 +14,52 @@ import { useCompass } from '@/composables/useCompass'
 import { useSettingsStore } from '@/stores/settings'
 import { AVOID_REASON_COLORS, AVOID_REASON_LABELS } from '@/utils/format'
 import { isFeatureTunnelOrUnderpass } from '@/utils/sunAndTunnel'
-import type { AvoidReasonCategory, AvoidZone, Coordinates, GeoJsonLineString, TripStop } from '@/types'
+import type {
+  AvoidReasonCategory,
+  AvoidZone,
+  Coordinates,
+  GeoJsonLineString,
+  LiveReport,
+  LiveReportCategory,
+  TrafficControlPoint,
+  TripStop,
+} from '@/types'
+
+const NAV_FOLLOW_PITCH = 50
+const GAME_FOLLOW_PITCH = 58
+const DETAIL_CENTER_PITCH = 40
+
+const REPORT_META: Record<LiveReportCategory, { label: string; color: string; svg: string }> = {
+  slowdown: {
+    label: 'Ralentissement',
+    color: '#d97706',
+    svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  },
+  danger: {
+    label: 'Danger',
+    color: '#dc2626',
+    svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  },
+  roadworks: {
+    label: 'Travaux',
+    color: '#ea580c',
+    svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+  },
+}
 
 const props = withDefaults(
   defineProps<{
     routeCoords?: [number, number][]
     routeGeoJson?: GeoJsonLineString | string | null
     stops?: TripStop[]
+    trafficControls?: TrafficControlPoint[]
     avoidZones?: AvoidZone[]
     dark?: boolean
+    variant?: 'default' | 'game'
+    pitch3d?: boolean
+    liveTrackCoords?: [number, number][]
+    liveReports?: LiveReport[]
+    hideSideControls?: boolean
     offlineTilesBuffer?: ArrayBuffer | null
     offlineSourceKey?: string
     drawingMode?: boolean
@@ -31,6 +68,7 @@ const props = withDefaults(
     userPosition?: Coordinates | null
     locateUser?: boolean
     followUser?: boolean
+    tiltOnCenter?: boolean
     hideLocateButton?: boolean
     interactive?: boolean
     height?: string
@@ -39,8 +77,14 @@ const props = withDefaults(
     routeCoords: () => [],
     routeGeoJson: null,
     stops: () => [],
+    trafficControls: () => [],
     avoidZones: () => [],
     dark: false,
+    variant: 'default',
+    pitch3d: true,
+    liveTrackCoords: () => [],
+    liveReports: () => [],
+    hideSideControls: false,
     offlineTilesBuffer: null,
     offlineSourceKey: undefined,
     drawingMode: false,
@@ -49,6 +93,7 @@ const props = withDefaults(
     userPosition: null,
     locateUser: true,
     followUser: false,
+    tiltOnCenter: true,
     hideLocateButton: false,
     interactive: true,
     height: '320px',
@@ -60,6 +105,9 @@ const emit = defineEmits<{
   stopClick: [stop: TripStop]
   followingChange: [following: boolean]
   tunnelChange: [inTunnel: boolean]
+  boundsChange: [bbox: [number, number, number, number]]
+  bearingChange: [bearing: number]
+  deleteReport: [reportId: number]
 }>()
 
 const containerRef = ref<HTMLDivElement | null>(null)
@@ -81,10 +129,16 @@ const hasRouteContent = computed(
   () => extractLineCoords().length >= 2 || (props.stops?.length ?? 0) > 0,
 )
 
+const activeFollowPitch = computed(() =>
+  props.pitch3d ? (props.variant === 'game' ? GAME_FOLLOW_PITCH : NAV_FOLLOW_PITCH) : 0,
+)
+
 let map: MaplibreMap | null = null
 let cleanupStyle: (() => void) | null = null
 let stopMarkers: Marker[] = []
+let reportMarkers: Marker[] = []
 let zonePopup: Popup | null = null
+let reportPopup: Popup | null = null
 let userMarker: Marker | null = null
 let hasFittedInitial = false
 let hasCenteredOnUser = false
@@ -149,7 +203,7 @@ const ROAD_LAYER_EXCLUDE =
   /^tm-|rail|ferry|boundary|admin|water|river|contour|aeroway|path|footway|cycleway/i
 
 function widenRoadLayers(m: MaplibreMap): void {
-  const factor = props.followUser ? 1.4 : 1.15
+  const factor = props.variant === 'game' ? 1.55 : props.followUser ? 1.4 : 1.15
   const layers = m.getStyle()?.layers ?? []
   for (const layer of layers) {
     if (layer.type !== 'line') continue
@@ -163,6 +217,20 @@ function widenRoadLayers(m: MaplibreMap): void {
       }
     } catch {
       // Ignore layers whose expressions cannot be scaled cleanly
+    }
+  }
+}
+
+function applyGameStyleEnhancements(m: MaplibreMap): void {
+  if (props.variant !== 'game') return
+  const layers = m.getStyle()?.layers ?? []
+  for (const layer of layers) {
+    if (layer.type === 'fill-extrusion' && /building/i.test(layer.id)) {
+      try {
+        m.setPaintProperty(layer.id, 'fill-extrusion-opacity', props.dark ? 0.65 : 0.48)
+      } catch {
+        // ignore
+      }
     }
   }
 }
@@ -206,6 +274,7 @@ function updateRouteLayer(): void {
   if (existing) {
     existing.setData(geojson)
   } else {
+    const isGame = props.variant === 'game'
     map.addSource('tm-route', { type: 'geojson', data: geojson })
     map.addLayer({
       id: 'tm-route-casing',
@@ -213,13 +282,19 @@ function updateRouteLayer(): void {
       source: 'tm-route',
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-color': props.dark ? '#12110f' : '#fdfbf7',
+        'line-color': isGame
+          ? props.dark
+            ? '#081826'
+            : '#f8fafc'
+          : props.dark
+            ? '#12110f'
+            : '#fdfbf7',
         'line-width': props.followUser
           ? ['interpolate', ['linear'], ['zoom'], 10, 9, 14, 15, 17, 22]
           : props.dark
             ? 9
             : 8,
-        'line-opacity': 0.9,
+        'line-opacity': 0.92,
       },
     })
     map.addLayer({
@@ -228,12 +303,320 @@ function updateRouteLayer(): void {
       source: 'tm-route',
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-color': props.dark ? '#4fb384' : '#1f5c43',
+        'line-color': isGame
+          ? props.dark
+            ? '#38bdf8'
+            : '#0284c7'
+          : props.dark
+            ? '#4fb384'
+            : '#1f5c43',
         'line-width': props.followUser
           ? ['interpolate', ['linear'], ['zoom'], 10, 5.5, 14, 10, 17, 15]
           : props.dark
             ? 5
             : 4,
+      },
+    })
+  }
+}
+
+function updateLiveTrackLayer(): void {
+  if (!map || !mapReady.value) return
+  const coords = props.liveTrackCoords ?? []
+  const geojson = {
+    type: 'FeatureCollection' as const,
+    features:
+      coords.length >= 2
+        ? [
+            {
+              type: 'Feature' as const,
+              properties: {},
+              geometry: { type: 'LineString' as const, coordinates: coords },
+            },
+          ]
+        : [],
+  }
+
+  const existing = map.getSource('tm-live-track') as maplibregl.GeoJSONSource | undefined
+  if (existing) {
+    existing.setData(geojson)
+  } else {
+    map.addSource('tm-live-track', { type: 'geojson', data: geojson })
+    map.addLayer({
+      id: 'tm-live-track-glow',
+      type: 'line',
+      source: 'tm-live-track',
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': props.dark ? '#00e599' : '#059669',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 11, 15, 18, 18, 26],
+        'line-opacity': props.dark ? 0.36 : 0.28,
+        'line-blur': 6,
+      },
+    })
+    map.addLayer({
+      id: 'tm-live-track-core',
+      type: 'line',
+      source: 'tm-live-track',
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': props.dark ? '#5efcc1' : '#10b981',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3.5, 15, 6, 18, 8.5],
+        'line-opacity': 0.96,
+      },
+    })
+  }
+}
+
+function formatRemainingTime(expiresAtIso: string): string {
+  const diffMin = Math.round((new Date(expiresAtIso).getTime() - Date.now()) / 60000)
+  if (diffMin <= 1) return 'expire bientôt'
+  if (diffMin < 60) return `expire dans ${diffMin} min`
+  const h = Math.round(diffMin / 60)
+  return `expire dans ${h} h`
+}
+
+function updateLiveReportsMarkers(): void {
+  for (const m of reportMarkers) m.remove()
+  reportMarkers = []
+  if (!map) return
+
+  for (const report of props.liveReports ?? []) {
+    const meta = REPORT_META[report.category] ?? REPORT_META.danger
+    const el = document.createElement('button')
+    el.type = 'button'
+    el.className = 'tm-report-pin'
+    el.style.background = meta.color
+    el.setAttribute('aria-label', meta.label)
+    el.title = meta.label
+    el.innerHTML = meta.svg
+
+    el.addEventListener('click', (e) => {
+      e.stopPropagation()
+      if (!map) return
+      if (reportPopup) {
+        reportPopup.remove()
+        reportPopup = null
+      }
+
+      const wrap = document.createElement('div')
+      wrap.className = 'tm-report-popup'
+      const titleEl = document.createElement('div')
+      titleEl.className = 'tm-report-popup-title'
+      titleEl.style.color = meta.color
+      titleEl.textContent = meta.label
+      wrap.appendChild(titleEl)
+
+      if (report.note) {
+        const noteEl = document.createElement('div')
+        noteEl.className = 'tm-report-popup-note'
+        noteEl.textContent = report.note
+        wrap.appendChild(noteEl)
+      }
+
+      const metaEl = document.createElement('div')
+      metaEl.className = 'tm-report-popup-meta'
+      metaEl.textContent = `${report.author_name} · ${formatRemainingTime(report.expires_at)}`
+      wrap.appendChild(metaEl)
+
+      if (report.is_mine) {
+        const delBtn = document.createElement('button')
+        delBtn.type = 'button'
+        delBtn.className = 'tm-report-popup-del'
+        delBtn.textContent = 'Retirer ce signalement'
+        delBtn.addEventListener('click', (evt) => {
+          evt.stopPropagation()
+          reportPopup?.remove()
+          reportPopup = null
+          emit('deleteReport', report.id)
+        })
+        wrap.appendChild(delBtn)
+      }
+
+      reportPopup = new maplibregl.Popup({ closeButton: false, offset: 14 })
+        .setLngLat([report.longitude, report.latitude])
+        .setDOMContent(wrap)
+        .addTo(map)
+    })
+
+    const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+      .setLngLat([report.longitude, report.latitude])
+      .addTo(map)
+    reportMarkers.push(marker)
+  }
+}
+
+function emitCurrentBounds(): void {
+  if (!map) return
+  const b = map.getBounds()
+  emit('boundsChange', [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()])
+}
+
+function computeNavPadding(): { top: number; bottom: number; left: number; right: number } {
+  const h = containerRef.value?.clientHeight ?? 640
+  if (props.variant === 'game') {
+    return {
+      top: 110,
+      bottom: props.pitch3d
+        ? Math.round(Math.max(170, Math.min(280, h * 0.33)))
+        : Math.round(Math.max(130, Math.min(210, h * 0.24))),
+      left: 0,
+      right: 0,
+    }
+  }
+  return {
+    top: 120,
+    bottom: Math.round(Math.max(150, Math.min(240, h * 0.28))),
+    left: 0,
+    right: 0,
+  }
+}
+
+function createStopSignImageData(): ImageData {
+  const size = 64
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  const cx = size / 2
+  const cy = size / 2
+  const r = 27
+
+  const drawOctagon = (radius: number) => {
+    ctx.beginPath()
+    for (let i = 0; i < 8; i++) {
+      const angle = (Math.PI / 8) + (i * Math.PI) / 4
+      const x = cx + Math.cos(angle) * radius
+      const y = cy + Math.sin(angle) * radius
+      if (i === 0) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
+    }
+    ctx.closePath()
+  }
+
+  // Subtle dark halo for light-mode contrast
+  drawOctagon(r + 2)
+  ctx.fillStyle = 'rgba(18, 17, 15, 0.35)'
+  ctx.fill()
+
+  // White outer border
+  drawOctagon(r)
+  ctx.fillStyle = '#fdfbf7'
+  ctx.fill()
+
+  // Red octagon interior
+  drawOctagon(r - 3.5)
+  ctx.fillStyle = '#d93829'
+  ctx.fill()
+
+  // Crisp STOP label
+  ctx.fillStyle = '#ffffff'
+  ctx.font = '700 15px system-ui, -apple-system, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText('STOP', cx, cy + 1)
+
+  return ctx.getImageData(0, 0, size, size)
+}
+
+function createTrafficSignalImageData(): ImageData {
+  const size = 64
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  const w = 26
+  const h = 56
+  const x = (size - w) / 2
+  const y = (size - h) / 2
+  const radius = 10
+
+  const drawRoundedRect = (rx: number, ry: number, rw: number, rh: number, rr: number) => {
+    ctx.beginPath()
+    ctx.moveTo(rx + rr, ry)
+    ctx.lineTo(rx + rw - rr, ry)
+    ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + rr)
+    ctx.lineTo(rx + rw, ry + rh - rr)
+    ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - rr, ry + rh)
+    ctx.lineTo(rx + rr, ry + rh)
+    ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - rr)
+    ctx.lineTo(rx, ry + rr)
+    ctx.quadraticCurveTo(rx, ry, rx + rr, ry)
+    ctx.closePath()
+  }
+
+  // Soft outer shadow ring
+  drawRoundedRect(x - 1.5, y - 1.5, w + 3, h + 3, radius + 1.5)
+  ctx.fillStyle = 'rgba(18, 17, 15, 0.3)'
+  ctx.fill()
+
+  // Light casing border
+  drawRoundedRect(x, y, w, h, radius)
+  ctx.fillStyle = '#fdfbf7'
+  ctx.fill()
+
+  // Dark housing body
+  drawRoundedRect(x + 2.5, y + 2.5, w - 5, h - 5, radius - 2)
+  ctx.fillStyle = '#1f1b16'
+  ctx.fill()
+
+  // Three lights: red, amber, green
+  const lights = [
+    { cy: size / 2 - 14, color: '#ef4444' },
+    { cy: size / 2, color: '#f59e0b' },
+    { cy: size / 2 + 14, color: '#22c55e' },
+  ]
+  for (const light of lights) {
+    ctx.beginPath()
+    ctx.arc(size / 2, light.cy, 5.2, 0, Math.PI * 2)
+    ctx.fillStyle = light.color
+    ctx.fill()
+  }
+
+  return ctx.getImageData(0, 0, size, size)
+}
+
+function ensureTrafficControlIcons(m: MaplibreMap): void {
+  if (!m.hasImage('tm-icon-stop')) {
+    m.addImage('tm-icon-stop', createStopSignImageData(), { pixelRatio: 2 })
+  }
+  if (!m.hasImage('tm-icon-signal')) {
+    m.addImage('tm-icon-signal', createTrafficSignalImageData(), { pixelRatio: 2 })
+  }
+}
+
+function updateTrafficControlsLayer(): void {
+  if (!map || !mapReady.value) return
+  ensureTrafficControlIcons(map)
+
+  const features = (props.trafficControls ?? []).map((tc) => ({
+    type: 'Feature' as const,
+    properties: {
+      icon: tc.kind === 'stop' ? 'tm-icon-stop' : 'tm-icon-signal',
+    },
+    geometry: {
+      type: 'Point' as const,
+      coordinates: [tc.longitude, tc.latitude],
+    },
+  }))
+  const fc = { type: 'FeatureCollection' as const, features }
+
+  const existing = map.getSource('tm-traffic-controls') as maplibregl.GeoJSONSource | undefined
+  if (existing) {
+    existing.setData(fc)
+  } else {
+    map.addSource('tm-traffic-controls', { type: 'geojson', data: fc })
+    map.addLayer({
+      id: 'tm-traffic-controls-layer',
+      type: 'symbol',
+      source: 'tm-traffic-controls',
+      minzoom: 13,
+      layout: {
+        'icon-image': ['get', 'icon'],
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.55, 15, 0.78, 17, 0.95],
+        'icon-allow-overlap': false,
+        'icon-padding': 4,
+        'icon-anchor': 'center',
       },
     })
   }
@@ -442,6 +825,11 @@ function updateUserCone(): void {
   const cone = userMarker.getElement().querySelector('.tm-user-cone') as HTMLElement | null
   if (!cone) return
   const effHeading = resolveEffectiveHeading(effectivePosition.value)
+  if (props.variant === 'game') {
+    cone.style.display = 'flex'
+    cone.style.transform = `rotate(${(effHeading ?? map.getBearing()) - map.getBearing()}deg)`
+    return
+  }
   if (effHeading != null) {
     cone.style.display = 'block'
     cone.style.transform = `rotate(${effHeading - map.getBearing()}deg)`
@@ -486,7 +874,15 @@ function checkTunnelAtPosition(pos: Coordinates): void {
 
 function resetNorth(): void {
   if (!map) return
-  map.easeTo({ bearing: 0, pitch: 0, duration: 350 })
+  if (following.value) {
+    following.value = false
+  }
+  map.easeTo({
+    bearing: 0,
+    pitch: 0,
+    padding: { top: 0, bottom: 0, left: 0, right: 0 },
+    duration: 350,
+  })
 }
 
 function updateUserPuck(): void {
@@ -502,8 +898,14 @@ function updateUserPuck(): void {
   const { latitude, longitude, heading, speed } = pos
   if (!userMarker) {
     const el = document.createElement('div')
-    el.className = 'tm-user-puck'
-    el.innerHTML = '<div class="tm-user-cone"></div><div class="tm-user-dot"></div>'
+    if (props.variant === 'game') {
+      el.className = 'tm-user-puck tm-user-puck-game'
+      el.innerHTML =
+        '<div class="tm-user-cone tm-user-cone-game"><svg class="tm-game-arrow" width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><polygon points="20,3 34,34 20,26 6,34" fill="#00e599" stroke="#08120e" stroke-width="3" stroke-linejoin="round"/></svg></div><div class="tm-game-pulse"></div>'
+    } else {
+      el.className = 'tm-user-puck'
+      el.innerHTML = '<div class="tm-user-cone"></div><div class="tm-user-dot"></div>'
+    }
     userMarker = new maplibregl.Marker({ element: el, anchor: 'center' })
       .setLngLat([longitude, latitude])
       .addTo(map)
@@ -525,7 +927,8 @@ function updateUserPuck(): void {
     map.easeTo({
       center: [longitude, latitude],
       bearing: nextBearing,
-      pitch: props.dark ? 45 : 0,
+      pitch: activeFollowPitch.value,
+      padding: computeNavPadding(),
       zoom: hasFollowedOnce ? nextZoom : targetZoom,
       duration: 450,
     })
@@ -554,6 +957,7 @@ function zoomOut(): void {
 async function recenter(): Promise<void> {
   if (!map) return
   manualZoomUntil = 0
+  const targetDetailPitch = props.tiltOnCenter && !props.drawingMode ? DETAIL_CENTER_PITCH : 0
   if (effectivePosition.value) {
     const { latitude, longitude, heading, speed } = effectivePosition.value
     following.value = props.followUser
@@ -565,13 +969,16 @@ async function recenter(): Promise<void> {
         center: [longitude, latitude],
         zoom: targetZoom,
         bearing: heading != null && !Number.isNaN(heading) ? heading : map.getBearing(),
-        pitch: props.dark ? 45 : 0,
+        pitch: activeFollowPitch.value,
+        padding: computeNavPadding(),
         duration: 600,
       })
     } else {
       map.flyTo({
         center: [longitude, latitude],
         zoom: Math.max(map.getZoom(), 14),
+        pitch: targetDetailPitch,
+        padding: { top: 0, bottom: 0, left: 0, right: 0 },
         duration: 600,
       })
     }
@@ -591,12 +998,27 @@ async function recenter(): Promise<void> {
       : Math.max(map.getZoom(), 14)
     if (props.followUser) {
       smoothedAutoZoom = targetZoom
+      hasFollowedOnce = true
+      map.flyTo({
+        center: [coords.longitude, coords.latitude],
+        zoom: targetZoom,
+        bearing:
+          coords.heading != null && !Number.isNaN(coords.heading)
+            ? coords.heading
+            : map.getBearing(),
+        pitch: activeFollowPitch.value,
+        padding: computeNavPadding(),
+        duration: 600,
+      })
+    } else {
+      map.flyTo({
+        center: [coords.longitude, coords.latitude],
+        zoom: targetZoom,
+        pitch: targetDetailPitch,
+        padding: { top: 0, bottom: 0, left: 0, right: 0 },
+        duration: 600,
+      })
     }
-    map.flyTo({
-      center: [coords.longitude, coords.latitude],
-      zoom: targetZoom,
-      duration: 600,
-    })
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Impossible de récupérer la position GPS.'
     settings.notify(message, 'warning')
@@ -616,7 +1038,12 @@ function fitToContent(force = false): void {
   }
   const bounds = computeRouteBounds(points)
   if (bounds) {
-    map.fitBounds(bounds, { padding: 48, maxZoom: 14, duration: 0 })
+    map.fitBounds(bounds, {
+      padding: 48,
+      maxZoom: 14,
+      duration: force ? 350 : 0,
+      ...(force ? { pitch: 0, bearing: 0 } : {}),
+    })
     hasFittedInitial = true
   }
 }
@@ -653,18 +1080,30 @@ async function initMap(): Promise<void> {
 
   map.on('rotate', () => {
     mapBearing.value = map?.getBearing() ?? 0
+    emit('bearingChange', mapBearing.value)
     updateUserCone()
+  })
+
+  map.on('moveend', () => {
+    emitCurrentBounds()
   })
 
   map.on('load', () => {
     mapReady.value = true
-    if (map) widenRoadLayers(map)
+    if (map) {
+      widenRoadLayers(map)
+      applyGameStyleEnhancements(map)
+    }
     updateRouteLayer()
+    updateLiveTrackLayer()
     updateAvoidZonesLayer()
     updateDraftPolygon()
+    updateTrafficControlsLayer()
     updateStopMarkers()
+    updateLiveReportsMarkers()
     fitToContent()
     updateUserPuck()
+    emitCurrentBounds()
   })
 
   map.on('click', (e) => {
@@ -673,12 +1112,38 @@ async function initMap(): Promise<void> {
 }
 
 watch(
-  () => [props.routeCoords, props.routeGeoJson],
+  () => props.routeCoords,
+  () => {
+    updateRouteLayer()
+    fitToContent()
+  },
+)
+
+watch(
+  () => props.routeGeoJson,
   () => {
     updateRouteLayer()
     fitToContent()
   },
   { deep: true },
+)
+
+watch(() => props.trafficControls, () => updateTrafficControlsLayer())
+
+watch(() => props.liveTrackCoords, () => updateLiveTrackLayer(), { deep: true })
+
+watch(() => props.liveReports, () => updateLiveReportsMarkers(), { deep: true })
+
+watch(
+  () => props.pitch3d,
+  () => {
+    if (!map || !mapReady.value) return
+    map.easeTo({
+      pitch: activeFollowPitch.value,
+      padding: props.followUser && following.value ? computeNavPadding() : { top: 0, bottom: 0, left: 0, right: 0 },
+      duration: 360,
+    })
+  },
 )
 
 watch(() => props.stops, () => {
@@ -724,11 +1189,17 @@ watch(
     if (!map) return
     map.once('style.load', () => {
       mapReady.value = true
-      if (map) widenRoadLayers(map)
+      if (map) {
+        widenRoadLayers(map)
+        applyGameStyleEnhancements(map)
+      }
       updateRouteLayer()
+      updateLiveTrackLayer()
       updateAvoidZonesLayer()
       updateDraftPolygon()
+      updateTrafficControlsLayer()
       updateStopMarkers()
+      updateLiveReportsMarkers()
       updateUserPuck()
     })
     map.setStyle(resolved.style)
@@ -758,8 +1229,10 @@ onUnmounted(() => {
   compass.stop()
   void gps.clearWatch()
   for (const m of stopMarkers) m.remove()
+  for (const m of reportMarkers) m.remove()
   if (userMarker) userMarker.remove()
   if (zonePopup) zonePopup.remove()
+  if (reportPopup) reportPopup.remove()
   if (map) {
     map.remove()
     map = null
@@ -771,6 +1244,9 @@ defineExpose({
   fitToContent: () => fitToContent(true),
   flyTo: (lng: number, lat: number, zoom = 12) => map?.flyTo({ center: [lng, lat], zoom }),
   recenter,
+  resetNorth,
+  zoomIn,
+  zoomOut,
 })
 </script>
 
@@ -778,9 +1254,9 @@ defineExpose({
   <div class="trip-map-wrap" :style="{ height }">
     <div ref="containerRef" class="trip-map-canvas" />
     <div v-if="drawingMode" class="draw-banner">
-      Touchez la carte pour placer les sommets de la zone à éviter.
+      Touchez la carte pour placer les sommets de la zone à éviter
     </div>
-    <div v-if="interactive" class="map-controls" :class="{ 'map-controls-dark': dark }">
+    <div v-if="interactive && !hideSideControls" class="map-controls" :class="{ 'map-controls-dark': dark }">
       <button
         type="button"
         class="map-ctrl-btn compass-btn"
@@ -848,8 +1324,8 @@ defineExpose({
 
 .draw-banner {
   position: absolute;
-  top: 10px;
-  left: 10px;
+  top: 12px;
+  left: 12px;
   right: 60px;
   padding: 8px 12px;
   border-radius: var(--radius-control);
@@ -933,8 +1409,9 @@ defineExpose({
   color: #fdfbf7;
   border: 2px solid #fdfbf7;
   box-shadow: 0 2px 6px rgba(31, 27, 22, 0.25);
+  font-family: var(--font-mono);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   display: inline-flex;
   align-items: center;
@@ -977,5 +1454,100 @@ defineExpose({
   background: #4fb384;
   border: 3px solid #fdfbf7;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+:deep(.tm-user-puck-game) {
+  width: 44px;
+  height: 44px;
+}
+
+:deep(.tm-user-cone-game) {
+  position: relative;
+  top: 0;
+  width: 40px;
+  height: 40px;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: 50% 50%;
+  z-index: 2;
+  filter: drop-shadow(0 0 10px rgba(0, 229, 153, 0.72));
+}
+
+:deep(.tm-game-arrow) {
+  display: block;
+}
+
+:deep(.tm-game-pulse) {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(0, 229, 153, 0.22);
+  border: 1.5px solid rgba(94, 252, 193, 0.55);
+  animation: tm-radar-pulse 2.2s ease-out infinite;
+  pointer-events: none;
+}
+
+@keyframes tm-radar-pulse {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+
+:deep(.tm-report-pin) {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2.5px solid #fdfbf7;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+}
+
+:deep(.tm-report-popup) {
+  min-width: 170px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--font-sans);
+}
+
+:deep(.tm-report-popup-title) {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+:deep(.tm-report-popup-note) {
+  font-size: 12px;
+  color: #1f1b16;
+  line-height: 1.35;
+}
+
+:deep(.tm-report-popup-meta) {
+  font-size: 11px;
+  color: #5e554a;
+}
+
+:deep(.tm-report-popup-del) {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(184, 50, 39, 0.3);
+  background: #faeae8;
+  color: #b83227;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
 }
 </style>

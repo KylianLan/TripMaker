@@ -33,6 +33,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: 'Nouveau voyage' },
   },
   {
+    path: '/live',
+    name: 'live-map',
+    component: () => import('@/views/LiveMapView.vue'),
+    meta: { layout: 'nav', title: 'Carte live' },
+  },
+  {
     path: '/trips/:id',
     name: 'trip-detail',
     component: () => import('@/views/TripDetailView.vue'),

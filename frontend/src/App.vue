@@ -10,6 +10,7 @@ import {
   notifyTripGenerated,
 } from '@/composables/useNotifications'
 import { useAuthStore } from '@/stores/auth'
+import { useLiveStore } from '@/stores/live'
 import { useSettingsStore } from '@/stores/settings'
 import { useTripsStore } from '@/stores/trips'
 import { isTauri } from '@/utils/platform'
@@ -17,6 +18,7 @@ import { isTauri } from '@/utils/platform'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const liveStore = useLiveStore()
 const settings = useSettingsStore()
 const tripsStore = useTripsStore()
 
@@ -98,6 +100,12 @@ const handleVisibilityChange = (): void => {
   }
 }
 
+const handleOnline = (): void => {
+  if (auth.isAuthenticated && auth.isVerified) {
+    void liveStore.flushPendingSync()
+  }
+}
+
 const layoutMode = computed(() => String(route.meta.layout ?? 'app'))
 
 async function handleDeepLinkUrl(rawUrl: string): Promise<void> {
@@ -143,6 +151,12 @@ onMounted(async () => {
     }
   }
   document.addEventListener('visibilitychange', handleVisibilityChange)
+  window.addEventListener('online', handleOnline)
+  void liveStore.refreshPendingCounts().then(() => {
+    if (auth.isAuthenticated && auth.isVerified && navigator.onLine) {
+      void liveStore.flushPendingSync()
+    }
+  })
   void runHistoryCheck(true)
 })
 
@@ -153,6 +167,7 @@ onUnmounted(() => {
     globalPollTimer = null
   }
   document.removeEventListener('visibilitychange', handleVisibilityChange)
+  window.removeEventListener('online', handleOnline)
 })
 </script>
 

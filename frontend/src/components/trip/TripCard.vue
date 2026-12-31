@@ -24,12 +24,12 @@ withDefaults(
     <div class="trip-body">
       <div class="trip-top">
         <span class="chip chip-accent">
-          <Car v-if="trip.transport_mode === 'car'" :size="13" :stroke-width="1.5" />
-          <Bike v-else-if="trip.transport_mode === 'bike'" :size="13" :stroke-width="1.5" />
+          <Car v-if="trip.transport_mode === 'car'" :size="14" :stroke-width="1.5" />
+          <Bike v-else-if="trip.transport_mode === 'bike'" :size="14" :stroke-width="1.5" />
           <svg
             v-else
-            width="13"
-            height="13"
+            width="14"
+            height="14"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -45,24 +45,17 @@ withDefaults(
           </svg>
           {{ formatTransportMode(trip.transport_mode) }}
         </span>
-        <span
-          v-for="theme in (trip.themes ?? []).slice(0, 2)"
-          :key="theme"
-          class="chip"
-        >
-          {{ formatTripTheme(theme) }}
-        </span>
-        <span v-if="(trip.themes?.length ?? 0) > 2" class="chip tabular">
-          +{{ (trip.themes?.length ?? 0) - 2 }}
+        <span v-if="trip.source === 'live_recorded'" class="chip">
+          Enregistré
         </span>
         <span v-if="offline" class="chip chip-success">
-          <Download :size="12" :stroke-width="1.5" />
+          <Download :size="14" :stroke-width="1.5" />
           Hors-ligne
         </span>
         <span v-else-if="trip.status === 'in_progress'" class="chip chip-warning">
           {{ formatTripStatus(trip.status) }}
         </span>
-        <span v-else-if="showCompletedDate && trip.completed_at" class="trip-date tabular">
+        <span v-else-if="showCompletedDate && trip.completed_at" class="trip-date mono">
           {{ formatDate(trip.completed_at) }}
         </span>
       </div>
@@ -78,15 +71,22 @@ withDefaults(
             · Boucle
           </template>
         </p>
+        <p v-if="trip.themes && trip.themes.length > 0" class="trip-themes">
+          {{
+            trip.themes.slice(0, 3).map(formatTripTheme).join(' · ')
+          }}<template v-if="trip.themes.length > 3">
+            · +{{ trip.themes.length - 3 }}
+          </template>
+        </p>
       </div>
 
       <div class="trip-meta">
-        <span class="meta-item tabular">
-          <Route :size="14" :stroke-width="1.5" />
+        <span class="meta-item mono">
+          <Route :size="16" :stroke-width="1.5" />
           {{ formatDistance(trip.total_distance_meters) }}
         </span>
-        <span class="meta-item tabular">
-          <Clock :size="14" :stroke-width="1.5" />
+        <span class="meta-item mono">
+          <Clock :size="16" :stroke-width="1.5" />
           {{ formatDuration(trip.total_duration_seconds) }}
         </span>
         <ChevronRight :size="16" :stroke-width="1.5" class="trip-chevron" />
@@ -132,17 +132,17 @@ withDefaults(
 }
 
 .trip-body {
-  padding: 14px 16px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   flex: 1;
 }
 
 .trip-top {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
@@ -155,12 +155,12 @@ withDefaults(
 .trip-titles {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .trip-title {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text);
   line-height: 1.3;
 }
@@ -173,13 +173,21 @@ withDefaults(
   text-overflow: ellipsis;
 }
 
+.trip-themes {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .trip-meta {
   margin-top: auto;
-  padding-top: 6px;
+  padding-top: 12px;
   border-top: 1px solid var(--border);
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   font-size: 13px;
   color: var(--text-secondary);
 }
@@ -187,7 +195,7 @@ withDefaults(
 .meta-item {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .trip-chevron {

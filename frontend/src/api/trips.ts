@@ -1,5 +1,6 @@
 import { api } from './client'
 import type {
+  CreateTripFromRecordingPayload,
   GenerateTripPayload,
   GenerationJob,
   GenerationJobItem,
@@ -107,6 +108,11 @@ export const tripsApi = {
     await api.delete(`/trips/${id}`)
   },
 
+  async createFromRecording(payload: CreateTripFromRecordingPayload): Promise<TripDetail> {
+    const { data } = await api.post<unknown>('/trips/from-recording', payload)
+    return unwrapData<TripDetail>(data)
+  },
+
   async exportGpx(id: number): Promise<string> {
     const { data } = await api.get<string>(`/trips/${id}/export/gpx`, {
       responseType: 'text',
@@ -147,12 +153,21 @@ export const tripsApi = {
     return data
   },
 
-  async reroute(id: number, latitude: number, longitude: number): Promise<NavigationBundle> {
-    const { data } = await api.post<unknown>(`/trips/${id}/reroute`, {
+  async reroute(
+    id: number,
+    latitude: number,
+    longitude: number,
+    remainingStopIds?: number[],
+  ): Promise<Partial<NavigationBundle>> {
+    const body: { latitude: number; longitude: number; remaining_stop_ids?: number[] } = {
       latitude,
       longitude,
-    })
-    return unwrapData<NavigationBundle>(data)
+    }
+    if (remainingStopIds !== undefined) {
+      body.remaining_stop_ids = remainingStopIds
+    }
+    const { data } = await api.post<unknown>(`/trips/${id}/reroute`, body)
+    return unwrapData<Partial<NavigationBundle>>(data)
   },
 
   async pastRecap(): Promise<PastRecapResponse> {

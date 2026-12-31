@@ -13,6 +13,8 @@ export type TripTheme =
 
 export type TripStatus = 'planned' | 'in_progress' | 'completed' | 'cancelled'
 
+export type TripSource = 'generated' | 'live_recorded'
+
 export type MemberRole = 'viewer' | 'traveler'
 
 export type MemberStatus = 'pending' | 'accepted' | 'declined' | 'revoked' | 'left'
@@ -172,6 +174,7 @@ export interface TripSummary {
   total_distance_meters: number
   total_duration_seconds: number
   status: TripStatus
+  source?: TripSource
   scheduled_end_at?: string | null
   completed_at?: string | null
   cover_image_url?: string | null
@@ -340,10 +343,28 @@ export interface ValhallaEdgeAttr {
   tl?: unknown[] | null
 }
 
+export type TrafficControlKind = 'stop' | 'signal'
+
+export interface ValhallaTrafficControl {
+  k: TrafficControlKind
+  lat: number
+  lng: number
+  i: number
+}
+
+export interface TrafficControlPoint {
+  kind: TrafficControlKind
+  latitude: number
+  longitude: number
+  legIndex: number
+  globalShapeIndex: number
+}
+
 export interface ValhallaLeg {
   shape: string
   maneuvers: ValhallaManeuver[]
   tm_edge_attrs?: ValhallaEdgeAttr[]
+  tm_traffic_controls?: ValhallaTrafficControl[]
   summary?: {
     length: number
     time: number
@@ -406,4 +427,86 @@ export interface Coordinates {
   speed?: number | null
   accuracy?: number | null
   timestamp?: number
+}
+
+export type LiveReportCategory = 'slowdown' | 'danger' | 'roadworks'
+
+export interface LiveReport {
+  id: number
+  category: LiveReportCategory
+  latitude: number
+  longitude: number
+  note?: string | null
+  author_name: string
+  is_mine: boolean
+  created_at: string
+  expires_at: string
+}
+
+export interface LiveReportCreatePayload {
+  category: LiveReportCategory
+  latitude: number
+  longitude: number
+  note?: string | null
+  client_created_at?: string | null
+}
+
+export interface LiveRoutePayload {
+  origin: { label: string; latitude: number; longitude: number }
+  destination: { label: string; latitude: number; longitude: number }
+  waypoints?: { label: string; latitude: number; longitude: number }[]
+  transport_mode: TransportMode
+  avoid_highways?: boolean
+  avoid_tolls?: boolean
+}
+
+export interface LiveRouteResult {
+  valhalla_response: ValhallaResponse
+  route_geojson: GeoJsonLineString
+  bbox?: [number, number, number, number] | null
+  total_distance_meters: number
+  total_duration_seconds: number
+  stops: TripStop[]
+}
+
+export interface RecordedGpsPoint {
+  lng: number
+  lat: number
+  ts: number
+  speed?: number | null
+}
+
+export type LiveRecordingStatus = 'idle' | 'recording' | 'paused' | 'review'
+
+export interface LiveRecordingSession {
+  id: string
+  status: LiveRecordingStatus
+  startedAt: string
+  activeDurationMs: number
+  distanceMeters: number
+  points: RecordedGpsPoint[]
+  transportMode: TransportMode
+  avoidHighways: boolean
+  avoidTolls: boolean
+  startLabel?: string | null
+  endLabel?: string | null
+  stops: GeoPlace[]
+  valhallaResponse?: ValhallaResponse | null
+}
+
+export interface CreateTripFromRecordingPayload {
+  title: string
+  summary?: string | null
+  transport_mode: TransportMode
+  car_capacity?: number | null
+  avoid_highways?: boolean
+  avoid_tolls?: boolean
+  status?: 'planned' | 'completed'
+  coordinates: [number, number][]
+  total_distance_meters?: number
+  total_duration_seconds: number
+  start_label?: string | null
+  end_label?: string | null
+  stops?: { label: string; latitude: number; longitude: number }[]
+  valhalla_response?: ValhallaResponse | null
 }

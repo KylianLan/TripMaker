@@ -7,6 +7,7 @@ import { useSettingsStore } from '@/stores/settings'
 import type {
   Coordinates,
   NavigationBundle,
+  TrafficControlPoint,
   TransportMode,
   TripStop,
   ValhallaManeuver,
@@ -17,7 +18,9 @@ import {
   cumulativeDistances,
   decodePolyline6,
   haversineMeters,
+  sliceRemainingLegCoords,
   snapToPolyline,
+  type SnapResult,
 } from '@/utils/polyline'
 import {
   computeLaneGuidance,
@@ -25,7 +28,15 @@ import {
   type FlattenedEdgeAttr,
 } from '@/utils/laneGuidance'
 
+interface RouteLegRange {
+  legIndex: number
+  startIndex: number
+  endIndex: number
+  stopId: number | null
+}
+
 interface FlattenedManeuver extends ValhallaManeuver {
+  legIndex: number
   globalBeginIndex: number
   globalEndIndex: number
 }
@@ -42,12 +53,22 @@ function parseValhalla(raw: ValhallaResponse | string | null | undefined): Valha
   return raw
 }
 
-export function useNavigation() {
+export interface UseNavigationOptions {
+  customReroute?: (coords: Coordinates, remainingStops: TripStop[]) => Promise<Partial<NavigationBundle>>
+  onPositionFix?: (coords: Coordinates) => void
+}
+
+export function useNavigation(options?: UseNavigationOptions) {
   const navStore = useNavigationStore()
   const settings = useSettingsStore()
   const gps = useGps()
 
   const routeCoords = ref<[number, number][]>([])
+  const displayedRouteCoords = ref<[number, number][]>([])
+  const legRanges = ref<RouteLegRange[]>([])
+  const currentLegIndex = ref(0)
+  const lastOnRouteSnap = ref<SnapResult | null>(null)
+  const trafficControls = ref<TrafficControlPoint[]>([])
   const cumDist = ref<number[]>([])
   const maneuvers = ref<FlattenedManeuver[]>([])
   const edgeAttrs = ref<FlattenedEdgeAttr[]>([])
@@ -65,6 +86,20 @@ export function useNavigation() {
   let simTimer: number | null = null
   let simDistanceMeters = 0
 
+  const visibleStops = computed<TripStop[]>(() => {
+    const activeLeg = legRanges.value[currentLegIndex.value]
+    if (!activeLeg || activeLeg.stopId == null) return []
+    return stops.value.filter((s) => s.id === activeLeg.stopId)
+  })
+
+  const displayedTrafficControls = computed<TrafficControlPoint[]>(() => {
+    const legIdx = currentLegIndex.value
+    const minShapeIdx = lastOnRouteSnap.value ? lastOnRouteSnap.value.segmentIndex : -1
+    return trafficControls.value.filter(
+      (tc) => tc.legIndex === legIdx && tc.globalShapeIndex >= minShapeIdx,
+    )
+  })
+
   const currentLegProgress = computed(() => {
     if (totalDistanceMeters.value <= 0) return 0
     return Math.max(
@@ -77,31 +112,91 @@ export function useNavigation() {
     return mode === 'bike' ? [200, 50] : [1000, 300, 50]
   }
 
+  function distanceAtSnap(snap: SnapResult): number {
+    const seg = snap.segmentIndex
+    const d0 = cumDist.value[seg] ?? 0
+    const d1 = cumDist.value[seg + 1] ?? d0
+    return d0 + snap.t * (d1 - d0)
+  }
+
+  function buildFallbackLegRanges(
+    flatCoords: [number, number][],
+    sortedStops: TripStop[],
+  ): RouteLegRange[] {
+    if (flatCoords.length === 0) return []
+    const lastIdx = flatCoords.length - 1
+    if (sortedStops.length === 0 || flatCoords.length < 2) {
+      return [{ legIndex: 0, startIndex: 0, endIndex: lastIdx, stopId: null }]
+    }
+
+    const ranges: RouteLegRange[] = []
+    let cursor = 0
+    for (const stop of sortedStops) {
+      if (cursor >= lastIdx) break
+      const snap = snapToPolyline(
+        stop.latitude,
+        stop.longitude,
+        flatCoords,
+        cursor,
+        lastIdx - cursor,
+        cursor,
+        lastIdx,
+      )
+      const splitIdx = Math.max(cursor, Math.min(lastIdx, snap.index))
+      ranges.push({
+        legIndex: ranges.length,
+        startIndex: cursor,
+        endIndex: splitIdx,
+        stopId: stop.id,
+      })
+      cursor = splitIdx
+    }
+    if (cursor < lastIdx) {
+      ranges.push({
+        legIndex: ranges.length,
+        startIndex: cursor,
+        endIndex: lastIdx,
+        stopId: null,
+      })
+    }
+    return ranges
+  }
+
   function loadBundle(bundle: NavigationBundle): void {
     navStore.activeTripId = bundle.trip_id
     transportMode.value = bundle.transport_mode
     stops.value = [...(bundle.stops ?? [])].sort((a, b) => a.position - b.position)
     announcedThresholds = new Set()
     visitedStopIds = new Set()
-    lastSnapIndex = 0
     offRouteCount = 0
 
     const valhalla = parseValhalla(bundle.valhalla_response)
     const flatCoords: [number, number][] = []
     const flatManeuvers: FlattenedManeuver[] = []
     const flatEdges: FlattenedEdgeAttr[] = []
+    const flatControls: TrafficControlPoint[] = []
+    const ranges: RouteLegRange[] = []
 
     if (valhalla?.trip?.legs?.length) {
       const unitScale = valhalla.trip.units === 'miles' ? 1609.344 : 1000
-      for (const leg of valhalla.trip.legs) {
+      for (let legIdx = 0; legIdx < valhalla.trip.legs.length; legIdx++) {
+        const leg = valhalla.trip.legs[legIdx]
         const legCoords = leg.shape ? decodePolyline6(leg.shape) : []
         const offset = flatCoords.length
         for (const c of legCoords) {
           flatCoords.push(c)
         }
+        const legEndIndex = legCoords.length > 0 ? offset + legCoords.length - 1 : offset
+        ranges.push({
+          legIndex: legIdx,
+          startIndex: offset,
+          endIndex: legEndIndex,
+          stopId: stops.value[legIdx]?.id ?? null,
+        })
         for (const m of leg.maneuvers ?? []) {
           flatManeuvers.push({
             ...m,
+            legIndex: legIdx,
             length: m.length * (unitScale / 1000),
             globalBeginIndex: offset + m.begin_shape_index,
             globalEndIndex: offset + m.end_shape_index,
@@ -113,6 +208,17 @@ export function useNavigation() {
             globalBeginIndex: offset + a.b,
             globalEndIndex: offset + a.e,
           })
+        }
+        for (const tc of leg.tm_traffic_controls ?? []) {
+          if (tc && (tc.k === 'stop' || tc.k === 'signal')) {
+            flatControls.push({
+              kind: tc.k,
+              latitude: tc.lat,
+              longitude: tc.lng,
+              legIndex: legIdx,
+              globalShapeIndex: offset + tc.i,
+            })
+          }
         }
       }
     }
@@ -130,13 +236,29 @@ export function useNavigation() {
       }
     }
 
+    const finalRanges =
+      ranges.length > 0 ? ranges : buildFallbackLegRanges(flatCoords, stops.value)
+
     routeCoords.value = flatCoords
+    legRanges.value = finalRanges
+    trafficControls.value = flatControls
     cumDist.value = cumulativeDistances(flatCoords)
     maneuvers.value = flatManeuvers
     edgeAttrs.value = flatEdges
     totalDistanceMeters.value =
       bundle.total_distance_meters || cumDist.value[cumDist.value.length - 1] || 0
     totalDurationSeconds.value = bundle.total_duration_seconds || 0
+
+    currentLegIndex.value = 0
+    navStore.currentLegIndex = 0
+    navStore.totalLegs = finalRanges.length
+    lastOnRouteSnap.value = null
+    lastSnapIndex = finalRanges[0]?.startIndex ?? 0
+
+    const firstLeg = finalRanges[0]
+    displayedRouteCoords.value = firstLeg
+      ? sliceRemainingLegCoords(flatCoords, firstLeg.startIndex, firstLeg.endIndex, null)
+      : []
 
     navStore.remainingDistanceMeters = totalDistanceMeters.value
     navStore.remainingDurationSeconds = totalDurationSeconds.value
@@ -195,19 +317,32 @@ export function useNavigation() {
   }
 
   async function tryReroute(coords: Coordinates): Promise<void> {
-    if (!navStore.activeTripId || navStore.rerouting || !navigator.onLine) return
+    if ((!navStore.activeTripId && !options?.customReroute) || navStore.rerouting || !navigator.onLine) return
     const now = Date.now()
     if (now - lastRerouteAt < 15000) return
     lastRerouteAt = now
     navStore.rerouting = true
     announce('Vous avez quitté l’itinéraire. Recalcul en cours.')
     try {
-      const updated = await tripsApi.reroute(
-        navStore.activeTripId,
-        coords.latitude,
-        coords.longitude,
-      )
-      loadBundle(updated)
+      const remainingStops = stops.value.filter((s) => !visitedStopIds.has(s.id))
+      const updated = options?.customReroute
+        ? await options.customReroute(coords, remainingStops)
+        : await tripsApi.reroute(
+            navStore.activeTripId!,
+            coords.latitude,
+            coords.longitude,
+            remainingStops.map((s) => s.id),
+          )
+      loadBundle({
+        trip_id: navStore.activeTripId ?? 0,
+        title: '',
+        transport_mode: transportMode.value,
+        stops: updated.stops ?? remainingStops,
+        valhalla_response: updated.valhalla_response ?? null,
+        route_geojson: updated.route_geojson ?? null,
+        total_distance_meters: updated.total_distance_meters ?? 0,
+        total_duration_seconds: updated.total_duration_seconds ?? 0,
+      })
       navStore.offRoute = false
       offRouteCount = 0
       settings.notify('Itinéraire recalculé.', 'info')
@@ -218,16 +353,83 @@ export function useNavigation() {
     }
   }
 
+  function advanceToNextLeg(triggerStopModal: boolean): boolean {
+    if (currentLegIndex.value >= legRanges.value.length - 1) return false
+    const finishedLeg = legRanges.value[currentLegIndex.value]
+    if (finishedLeg && finishedLeg.stopId != null) {
+      const stop = stops.value.find((s) => s.id === finishedLeg.stopId)
+      if (stop && !visitedStopIds.has(stop.id)) {
+        visitedStopIds.add(stop.id)
+        if (triggerStopModal) {
+          navStore.arrivedStop = stop
+          announce(`Étape atteinte : ${stop.name}.`)
+        }
+      }
+    }
+    const nextIdx = currentLegIndex.value + 1
+    currentLegIndex.value = nextIdx
+    navStore.currentLegIndex = nextIdx
+    const nextLeg = legRanges.value[nextIdx]
+    lastSnapIndex = nextLeg?.startIndex ?? 0
+    lastOnRouteSnap.value = null
+    return true
+  }
+
   function processFix(coords: Coordinates): void {
     navStore.currentPosition = coords
-    if (routeCoords.value.length < 2) return
+    options?.onPositionFix?.(coords)
+    if (routeCoords.value.length < 2 || legRanges.value.length === 0) return
 
-    const snap = snapToPolyline(
+    let activeLeg = legRanges.value[currentLegIndex.value] ?? legRanges.value[0]
+    let snap = snapToPolyline(
       coords.latitude,
       coords.longitude,
       routeCoords.value,
       lastSnapIndex,
+      60,
+      activeLeg.startIndex,
+      activeLeg.endIndex,
     )
+    let traveledMeters = distanceAtSnap(snap)
+
+    // Advance leg-by-leg as soon as the current stage stop or leg end is reached
+    let guard = 0
+    while (currentLegIndex.value < legRanges.value.length - 1 && guard < legRanges.value.length) {
+      guard += 1
+      activeLeg = legRanges.value[currentLegIndex.value]
+      const legStartDist = cumDist.value[activeLeg.startIndex] ?? 0
+      const legEndDist = cumDist.value[activeLeg.endIndex] ?? legStartDist
+      const legTraveled = Math.max(0, traveledMeters - legStartDist)
+      const legRemaining = Math.max(0, legEndDist - traveledMeters)
+      const targetStop =
+        activeLeg.stopId != null
+          ? stops.value.find((s) => s.id === activeLeg.stopId)
+          : undefined
+      const nearStop = targetStop
+        ? haversineMeters(coords.latitude, coords.longitude, targetStop.latitude, targetStop.longitude) < 40
+        : false
+      const reachedLegEnd =
+        legRemaining < 35 && (legTraveled > 20 || legEndDist - legStartDist <= 50)
+      const simCrossedLegEnd = navStore.isSimulating && simDistanceMeters >= legEndDist
+
+      if (!nearStop && !reachedLegEnd && !simCrossedLegEnd) {
+        break
+      }
+
+      if (!advanceToNextLeg(true)) break
+      activeLeg = legRanges.value[currentLegIndex.value]
+      snap = snapToPolyline(
+        coords.latitude,
+        coords.longitude,
+        routeCoords.value,
+        activeLeg.startIndex,
+        60,
+        activeLeg.startIndex,
+        activeLeg.endIndex,
+      )
+      traveledMeters = distanceAtSnap(snap)
+    }
+
     lastSnapIndex = snap.index
     navStore.currentSpeedKmh =
       coords.speed != null && !Number.isNaN(coords.speed) && coords.speed >= 0
@@ -244,9 +446,16 @@ export function useNavigation() {
     } else {
       offRouteCount = 0
       navStore.offRoute = false
+      lastOnRouteSnap.value = snap
     }
 
-    const traveledMeters = cumDist.value[snap.index] ?? 0
+    displayedRouteCoords.value = sliceRemainingLegCoords(
+      routeCoords.value,
+      activeLeg.startIndex,
+      activeLeg.endIndex,
+      lastOnRouteSnap.value,
+    )
+
     const totalMeters = cumDist.value[cumDist.value.length - 1] ?? totalDistanceMeters.value
     const remaining = Math.max(0, totalMeters - traveledMeters)
     navStore.remainingDistanceMeters = remaining
@@ -260,16 +469,20 @@ export function useNavigation() {
     const currentSpeedMs = coords.speed && coords.speed > 1.5 ? coords.speed : avgSpeedMs
     navStore.remainingDurationSeconds = remaining / Math.max(1.5, currentSpeedMs)
 
-    // Determine next upcoming maneuver
-    let activeIdx = 0
+    // Determine next upcoming maneuver within the active leg
+    let activeManIdx = -1
+    let lastLegManIdx = -1
     for (let i = 0; i < maneuvers.value.length; i++) {
-      if (maneuvers.value[i].globalBeginIndex > snap.index) {
-        activeIdx = i
+      const m = maneuvers.value[i]
+      if (m.legIndex !== currentLegIndex.value) continue
+      lastLegManIdx = i
+      if (m.globalBeginIndex > snap.index) {
+        activeManIdx = i
         break
       }
-      activeIdx = i
     }
-    const nextManeuver = maneuvers.value[activeIdx] ?? null
+    const activeIdx = activeManIdx >= 0 ? activeManIdx : lastLegManIdx
+    const nextManeuver = activeIdx >= 0 ? maneuvers.value[activeIdx] : null
     const currentEdge = findEdgeAtShapeIndex(snap.index)
     let distToMan = navStore.distanceToNextManeuver
     if (nextManeuver) {
@@ -307,28 +520,26 @@ export function useNavigation() {
         : currentEdge
     navStore.activeLanes = computeLaneGuidance(laneEdge, nextManeuver, distToMan)
 
-    // Check intermediate stop arrivals (< 40m)
-    for (const stop of stops.value) {
-      if (visitedStopIds.has(stop.id)) continue
-      const d = haversineMeters(coords.latitude, coords.longitude, stop.latitude, stop.longitude)
-      if (d < 40) {
-        visitedStopIds.add(stop.id)
-        const isLast = stop.position === stops.value[stops.value.length - 1]?.position
-        if (isLast && remaining < 80) {
+    // Final arrival check on the last leg
+    const onLastLeg = currentLegIndex.value === legRanges.value.length - 1
+    if (onLastLeg && !navStore.arrivedDestination) {
+      if (activeLeg.stopId != null) {
+        const finalStop = stops.value.find((s) => s.id === activeLeg.stopId)
+        if (
+          finalStop &&
+          !visitedStopIds.has(finalStop.id) &&
+          haversineMeters(coords.latitude, coords.longitude, finalStop.latitude, finalStop.longitude) < 40 &&
+          remaining < 80
+        ) {
+          visitedStopIds.add(finalStop.id)
           navStore.arrivedDestination = true
-          announce(`Vous êtes arrivé à destination : ${stop.name}.`)
-        } else {
-          navStore.arrivedStop = stop
-          announce(`Étape atteinte : ${stop.name}.`)
+          announce(`Vous êtes arrivé à destination : ${finalStop.name}.`)
         }
-        break
       }
-    }
-
-    // Final arrival by remaining distance
-    if (!navStore.arrivedDestination && remaining < 35 && traveledMeters > 100) {
-      navStore.arrivedDestination = true
-      announce('Vous êtes arrivé à destination.')
+      if (!navStore.arrivedDestination && remaining < 35 && traveledMeters > 100) {
+        navStore.arrivedDestination = true
+        announce('Vous êtes arrivé à destination.')
+      }
     }
   }
 
@@ -408,7 +619,10 @@ export function useNavigation() {
     announcedThresholds = new Set()
     visitedStopIds = new Set()
     simDistanceMeters = 0
-    lastSnapIndex = 0
+    currentLegIndex.value = 0
+    navStore.currentLegIndex = 0
+    lastOnRouteSnap.value = null
+    lastSnapIndex = legRanges.value[0]?.startIndex ?? 0
     await setKeepScreenOn(true)
 
     const initial = interpolateAtDistance(0)
@@ -465,13 +679,18 @@ export function useNavigation() {
 
   return {
     routeCoords,
+    displayedRouteCoords,
     stops,
+    visibleStops,
+    displayedTrafficControls,
+    currentLegIndex,
     maneuvers,
     gpsError,
     currentLegProgress,
     loadBundle,
     startLive,
     startSimulation,
+    processExternalFix: processFix,
     togglePause,
     setSpeed,
     dismissStopArrival,
