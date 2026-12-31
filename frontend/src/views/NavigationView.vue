@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import NavigationLayout from '@/layouts/NavigationLayout.vue'
 import TripMap from '@/components/map/TripMap.vue'
@@ -15,6 +15,7 @@ import { useTripsStore } from '@/stores/trips'
 import { setSystemBarsDark } from '@/native/android'
 import type { NavigationBundle } from '@/types'
 import { formatStopCategory } from '@/utils/format'
+import { isManeuverInTunnel, isNightAt } from '@/utils/sunAndTunnel'
 
 const route = useRoute()
 const router = useRouter()
@@ -26,10 +27,60 @@ const { getOfflineTrip, readTilesBuffer } = useOfflineSync()
 
 const mapRef = ref<InstanceType<typeof TripMap> | null>(null)
 const isFollowing = ref(true)
+const isNight = ref(false)
+const inTunnelFromMap = ref(false)
 const bundle = ref<NavigationBundle | null>(null)
 const offlineTilesBuffer = ref<ArrayBuffer | null>(null)
 const loading = ref(true)
 const completing = ref(false)
+let solarTimer: number | null = null
+
+const inTunnelFromManeuver = computed(() =>
+  isManeuverInTunnel(
+    navStore.currentManeuver?.instruction,
+    navStore.currentManeuver?.street_names,
+  ),
+)
+
+const isDarkMode = computed(
+  () => isNight.value || inTunnelFromMap.value || inTunnelFromManeuver.value,
+)
+
+function updateSolarMode(): void {
+  const pos = navStore.currentPosition
+  if (pos) {
+    isNight.value = isNightAt(pos.latitude, pos.longitude, new Date())
+    return
+  }
+  const firstCoord = navigation.routeCoords.value[0]
+  if (firstCoord) {
+    isNight.value = isNightAt(firstCoord[1], firstCoord[0], new Date())
+    return
+  }
+  // Fallback to France approximate coordinates
+  isNight.value = isNightAt(46.5, 2.5, new Date())
+}
+
+watch(
+  isDarkMode,
+  (val) => {
+    setSystemBarsDark(val)
+  },
+  { immediate: true },
+)
+
+watch(
+  () => [navStore.currentPosition?.latitude, navStore.currentPosition?.longitude],
+  () => {
+    if (navStore.currentPosition) {
+      isNight.value = isNightAt(
+        navStore.currentPosition.latitude,
+        navStore.currentPosition.longitude,
+        new Date(),
+      )
+    }
+  },
+)
 
 const tripId = computed(() => Number(route.params.id))
 
@@ -70,6 +121,7 @@ async function init(): Promise<void> {
 
     bundle.value = loaded
     navigation.loadBundle(loaded)
+    updateSolarMode()
     await navigation.startLive()
   } finally {
     loading.value = false
@@ -96,11 +148,16 @@ async function handleCompleteTrip(): Promise<void> {
 }
 
 onMounted(() => {
-  setSystemBarsDark(true)
+  updateSolarMode()
+  solarTimer = window.setInterval(updateSolarMode, 60000)
   void init()
 })
 
 onUnmounted(() => {
+  if (solarTimer !== null) {
+    clearInterval(solarTimer)
+    solarTimer = null
+  }
   setSystemBarsDark(false)
   void navigation.stop()
 })
@@ -108,7 +165,7 @@ onUnmounted(() => {
 
 <template>
   <NavigationLayout>
-    <div class="nav-screen">
+    <div class="nav-screen" :class="{ 'nav-screen-light': !isDarkMode }">
       <div v-if="loading" class="nav-loading">
         Chargement de l’itinéraire...
       </div>
@@ -116,7 +173,8 @@ onUnmounted(() => {
         <TripMap
           ref="mapRef"
           height="100%"
-          :dark="true"
+          :dark="isDarkMode"
+          :hide-locate-button="true"
           :route-coords="navigation.routeCoords.value"
           :stops="navigation.stops.value"
           :avoid-zones="bundle.avoid_zones"
@@ -125,6 +183,7 @@ onUnmounted(() => {
           :user-position="navStore.currentPosition"
           :follow-user="true"
           @following-change="isFollowing = $event"
+          @tunnel-change="inTunnelFromMap = $event"
         />
 
         <div v-if="navigation.gpsError.value && !navStore.isSimulating" class="gps-banner">
@@ -132,6 +191,7 @@ onUnmounted(() => {
         </div>
 
         <NavHud
+          :dark="isDarkMode"
           :show-recenter="!isFollowing"
           @start-sim="navigation.startSimulation"
           @toggle-pause="navigation.togglePause"
@@ -144,7 +204,7 @@ onUnmounted(() => {
       <!-- Intermediate stop arrival modal -->
       <AppModal
         :open="Boolean(navStore.arrivedStop)"
-        :dark="true"
+        :dark="isDarkMode"
         title="Étape atteinte"
         @close="navigation.dismissStopArrival"
       >
@@ -167,7 +227,7 @@ onUnmounted(() => {
       <!-- Final destination arrival modal -->
       <AppModal
         :open="navStore.arrivedDestination"
-        :dark="true"
+        :dark="isDarkMode"
         title="Arrivée à destination"
         @close="navStore.arrivedDestination = false"
       >
@@ -194,6 +254,11 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
   background: var(--nav-bg);
+  transition: background-color 280ms var(--ease);
+}
+
+.nav-screen-light {
+  background: var(--bg);
 }
 
 .nav-screen :deep(.trip-map-wrap) {

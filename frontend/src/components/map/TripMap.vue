@@ -13,6 +13,7 @@ import { useGps } from '@/composables/useGps'
 import { useCompass } from '@/composables/useCompass'
 import { useSettingsStore } from '@/stores/settings'
 import { AVOID_REASON_COLORS, AVOID_REASON_LABELS } from '@/utils/format'
+import { isFeatureTunnelOrUnderpass } from '@/utils/sunAndTunnel'
 import type { AvoidReasonCategory, AvoidZone, Coordinates, GeoJsonLineString, TripStop } from '@/types'
 
 const props = withDefaults(
@@ -30,6 +31,7 @@ const props = withDefaults(
     userPosition?: Coordinates | null
     locateUser?: boolean
     followUser?: boolean
+    hideLocateButton?: boolean
     interactive?: boolean
     height?: string
   }>(),
@@ -47,6 +49,7 @@ const props = withDefaults(
     userPosition: null,
     locateUser: true,
     followUser: false,
+    hideLocateButton: false,
     interactive: true,
     height: '320px',
   },
@@ -56,10 +59,12 @@ const emit = defineEmits<{
   mapClick: [lngLat: [number, number]]
   stopClick: [stop: TripStop]
   followingChange: [following: boolean]
+  tunnelChange: [inTunnel: boolean]
 }>()
 
 const containerRef = ref<HTMLDivElement | null>(null)
 const mapReady = ref(false)
+const mapBearing = ref(0)
 const internalPosition = ref<Coordinates | null>(null)
 const following = ref(props.followUser)
 const locating = ref(false)
@@ -84,6 +89,9 @@ let userMarker: Marker | null = null
 let hasFittedInitial = false
 let hasCenteredOnUser = false
 let hasFollowedOnce = false
+let isInTunnel = false
+let tunnelExitTimer: number | null = null
+let activeDark = props.dark
 
 function extractLineCoords(): [number, number][] {
   if (props.routeCoords && props.routeCoords.length > 0) return props.routeCoords
@@ -360,6 +368,45 @@ function updateUserCone(): void {
   }
 }
 
+function checkTunnelAtPosition(pos: Coordinates): void {
+  if (!map || !mapReady.value || !props.followUser) return
+  try {
+    const pt = map.project([pos.longitude, pos.latitude])
+    const box: [[number, number], [number, number]] = [
+      [pt.x - 7, pt.y - 7],
+      [pt.x + 7, pt.y + 7],
+    ]
+    const features = map.queryRenderedFeatures(box)
+    const detected = features.some((f) =>
+      isFeatureTunnelOrUnderpass(f.layer?.id ?? '', f.properties as Record<string, unknown> | undefined),
+    )
+
+    if (detected) {
+      if (tunnelExitTimer !== null) {
+        clearTimeout(tunnelExitTimer)
+        tunnelExitTimer = null
+      }
+      if (!isInTunnel) {
+        isInTunnel = true
+        emit('tunnelChange', true)
+      }
+    } else if (isInTunnel && tunnelExitTimer === null) {
+      tunnelExitTimer = window.setTimeout(() => {
+        tunnelExitTimer = null
+        isInTunnel = false
+        emit('tunnelChange', false)
+      }, 2000)
+    }
+  } catch {
+    // ignore queryRenderedFeatures errors during style transitions
+  }
+}
+
+function resetNorth(): void {
+  if (!map) return
+  map.easeTo({ bearing: 0, pitch: 0, duration: 350 })
+}
+
 function updateUserPuck(): void {
   const pos = effectivePosition.value
   if (!map || !pos) {
@@ -383,6 +430,7 @@ function updateUserPuck(): void {
   }
 
   updateUserCone()
+  checkTunnelAtPosition(pos)
 
   if (following.value && props.followUser) {
     const isMoving = speed != null && !Number.isNaN(speed) && speed >= 1.2
@@ -501,6 +549,7 @@ async function initMap(): Promise<void> {
   })
 
   map.on('rotate', () => {
+    mapBearing.value = map?.getBearing() ?? 0
     updateUserCone()
   })
 
@@ -552,6 +601,35 @@ watch(
   },
 )
 
+watch(
+  () => props.dark,
+  async (newDark) => {
+    if (!map || newDark === activeDark) return
+    activeDark = newDark
+    mapReady.value = false
+    cleanupStyle?.()
+    const key = props.offlineSourceKey
+      ? `${props.offlineSourceKey}-${newDark ? 'dark' : 'light'}`
+      : undefined
+    const resolved = await resolveMapStyle({
+      dark: newDark,
+      offlineTilesBuffer: props.offlineTilesBuffer,
+      offlineSourceKey: key,
+    })
+    cleanupStyle = resolved.cleanup
+    if (!map) return
+    map.once('style.load', () => {
+      mapReady.value = true
+      updateRouteLayer()
+      updateAvoidZonesLayer()
+      updateDraftPolygon()
+      updateStopMarkers()
+      updateUserPuck()
+    })
+    map.setStyle(resolved.style)
+  },
+)
+
 onMounted(() => {
   void initMap()
   compass.start()
@@ -568,6 +646,10 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  if (tunnelExitTimer !== null) {
+    clearTimeout(tunnelExitTimer)
+    tunnelExitTimer = null
+  }
   compass.stop()
   void gps.clearWatch()
   for (const m of stopMarkers) m.remove()
@@ -594,6 +676,25 @@ defineExpose({
       Touchez la carte pour placer les sommets de la zone à éviter.
     </div>
     <div v-if="interactive" class="map-controls" :class="{ 'map-controls-dark': dark }">
+      <button
+        type="button"
+        class="map-ctrl-btn compass-btn"
+        aria-label="Orienter vers le nord"
+        title="Orienter vers le nord"
+        @click.stop="resetNorth"
+      >
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          class="compass-needle"
+          :style="{ transform: `rotate(${-mapBearing}deg)` }"
+          aria-hidden="true"
+        >
+          <polygon points="12,3 15.5,12 12,10.5 8.5,12" fill="#d93829" />
+          <polygon points="12,21 15.5,12 12,13.5 8.5,12" :fill="dark ? '#a39a8e' : '#7b7266'" />
+        </svg>
+      </button>
       <button type="button" class="map-ctrl-btn" aria-label="Zoomer" title="Zoomer" @click.stop="zoomIn">
         <Plus :size="18" :stroke-width="1.5" />
       </button>
@@ -601,6 +702,7 @@ defineExpose({
         <Minus :size="18" :stroke-width="1.5" />
       </button>
       <button
+        v-if="!hideLocateButton"
         type="button"
         class="map-ctrl-btn"
         :class="{ 'is-active': followUser && following }"
@@ -656,28 +758,32 @@ defineExpose({
 
 .map-controls {
   position: absolute;
-  right: 10px;
+  right: 12px;
   top: 50%;
   transform: translateY(-50%);
   z-index: 5;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
 }
 
 .map-ctrl-btn {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   padding: 0;
-  border-radius: var(--radius-control);
+  border-radius: 50%;
   background: var(--surface);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   color: var(--text);
-  box-shadow: var(--shadow-sm);
+  box-shadow: 0 2px 10px rgba(31, 27, 22, 0.16);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+  transition: color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
+}
+
+.compass-needle {
+  transition: transform 120ms linear;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -688,7 +794,6 @@ defineExpose({
 
 .map-ctrl-btn:active {
   background: var(--surface-raised);
-  transform: scale(0.97);
 }
 
 .map-ctrl-btn.is-active {
