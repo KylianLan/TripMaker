@@ -547,11 +547,6 @@ onUnmounted(() => {
           <template #icon>
             <Compass :size="20" :stroke-width="1.5" />
           </template>
-          <template v-if="!tripsStore.isOfflineMode" #action>
-            <RouterLink to="/generate" class="btn-link">
-              <AppButton variant="primary">Générer un voyage</AppButton>
-            </RouterLink>
-          </template>
         </EmptyState>
 
         <div v-else-if="displayedTrips.length > 0" key="trips-grid" class="trips-grid">
@@ -564,6 +559,13 @@ onUnmounted(() => {
         </div>
       </Transition>
     </section>
+
+    <div v-if="!tripsStore.isOfflineMode" class="generate-bottom-bar">
+      <RouterLink to="/generate" class="generate-bottom-btn">
+        <Compass :size="18" :stroke-width="1.75" />
+        <span>Générer un voyage</span>
+      </RouterLink>
+    </div>
   </div>
 </template>
 
@@ -572,6 +574,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 24px;
+  padding-bottom: 76px;
 }
 
 .pull-indicator {
@@ -909,8 +912,54 @@ onUnmounted(() => {
   }
 }
 
-.btn-link {
+.generate-bottom-bar {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(16px + var(--safe-bottom));
+  z-index: 25;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+@media (min-width: 901px) {
+  .generate-bottom-bar {
+    left: calc(var(--rail-w) + 28px);
+    right: 28px;
+  }
+}
+
+.generate-bottom-btn {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 440px;
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 15px;
+  font-weight: 600;
   text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 6px 20px rgba(31, 92, 67, 0.28);
+  transition: background-color var(--t-fast) var(--ease);
+}
+
+.generate-bottom-btn:active {
+  background: var(--accent-hover);
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .generate-bottom-btn:hover {
+    background: var(--accent-hover);
+    text-decoration: none;
+  }
 }
 
 .spin {
