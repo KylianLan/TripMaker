@@ -827,14 +827,17 @@ function updateUserCone(): void {
   const effHeading = resolveEffectiveHeading(effectivePosition.value)
   if (props.variant === 'game') {
     cone.style.display = 'flex'
-    cone.style.transform = `rotate(${(effHeading ?? map.getBearing()) - map.getBearing()}deg)`
+    cone.style.transform = ''
+    userMarker.setRotation(effHeading ?? map.getBearing())
     return
   }
   if (effHeading != null) {
     cone.style.display = 'block'
-    cone.style.transform = `rotate(${effHeading - map.getBearing()}deg)`
+    cone.style.transform = ''
+    userMarker.setRotation(effHeading)
   } else {
     cone.style.display = 'none'
+    userMarker.setRotation(0)
   }
 }
 
@@ -901,12 +904,17 @@ function updateUserPuck(): void {
     if (props.variant === 'game') {
       el.className = 'tm-user-puck tm-user-puck-game'
       el.innerHTML =
-        '<div class="tm-user-cone tm-user-cone-game"><svg class="tm-game-arrow" width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><polygon points="20,3 34,34 20,26 6,34" fill="#00e599" stroke="#08120e" stroke-width="3" stroke-linejoin="round"/></svg></div><div class="tm-game-pulse"></div>'
+        '<div class="tm-user-cone tm-user-cone-game"><svg class="tm-game-arrow" width="42" height="42" viewBox="0 0 40 40" aria-hidden="true"><polygon points="20,2 35,35 20,26" fill="#00c985" stroke="#071510" stroke-width="2.5" stroke-linejoin="round"/><polygon points="20,2 5,35 20,26" fill="#5efcc1" stroke="#071510" stroke-width="2.5" stroke-linejoin="round"/></svg></div><div class="tm-game-pulse"></div>'
     } else {
       el.className = 'tm-user-puck'
       el.innerHTML = '<div class="tm-user-cone"></div><div class="tm-user-dot"></div>'
     }
-    userMarker = new maplibregl.Marker({ element: el, anchor: 'center' })
+    userMarker = new maplibregl.Marker({
+      element: el,
+      anchor: 'center',
+      pitchAlignment: 'map',
+      rotationAlignment: 'map',
+    })
       .setLngLat([longitude, latitude])
       .addTo(map)
   } else {

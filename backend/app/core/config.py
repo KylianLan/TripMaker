@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     LLM_BASE_URL: str = ""
 
     VALHALLA_URL: str = "https://valhalla1.openstreetmap.de"
+    OSRM_CAR_URL: str = "https://routing.openstreetmap.de/routed-car"
+    OSRM_BIKE_URL: str = "https://routing.openstreetmap.de/routed-bike"
+    OSRM_FALLBACK_URL: str = "https://router.project-osrm.org"
     OVERPASS_URLS: list[str] = [
         "https://overpass-api.de/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter",

@@ -71,6 +71,32 @@ def decode_polyline6(encoded: str) -> list[list[float]]:
     return coords
 
 
+def encode_polyline6(coords: list[list[float]]) -> str:
+    """Encode GeoJSON [lng, lat] coordinates into a Valhalla polyline6 string."""
+    def _encode_signed(value: int) -> str:
+        val = ~(value << 1) if value < 0 else (value << 1)
+        chunks: list[str] = []
+        while val >= 0x20:
+            chunks.append(chr((0x20 | (val & 0x1F)) + 63))
+            val >>= 5
+        chunks.append(chr(val + 63))
+        return "".join(chunks)
+
+    out: list[str] = []
+    prev_lat = 0
+    prev_lng = 0
+    for pt in coords:
+        if len(pt) < 2:
+            continue
+        lng = int(round(float(pt[0]) * 1e6))
+        lat = int(round(float(pt[1]) * 1e6))
+        out.append(_encode_signed(lat - prev_lat))
+        out.append(_encode_signed(lng - prev_lng))
+        prev_lat = lat
+        prev_lng = lng
+    return "".join(out)
+
+
 def compute_bbox(coords: list[list[float]]) -> list[float] | None:
     """Return [min_lng, min_lat, max_lng, max_lat] from [lng, lat] coordinates."""
     if not coords:
