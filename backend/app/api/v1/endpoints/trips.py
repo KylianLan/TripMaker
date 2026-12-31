@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import uuid
 from datetime import datetime, timedelta
 from typing import Any
@@ -19,6 +20,7 @@ from app.models.generation_job import TripGenerationJob
 from app.models.trip import Trip
 from app.models.trip_avoid_zone import TripAvoidZone
 from app.models.trip_member import TripMember
+from app.models.trip_stop import TripStop
 from app.models.user import User
 from app.schemas.avoid_zone import AvoidZoneOut
 from app.schemas.geo import GeoPoint
@@ -33,6 +35,7 @@ from app.schemas.trip import (
     RerouteResultOut,
     TripDetailOut,
     TripDetailResponse,
+    TripFromRecordingRequest,
     TripGenerateJobResponse,
     TripGenerateJobStatusResponse,
     TripGenerateRequest,
@@ -45,6 +48,8 @@ from app.schemas.trip import (
 )
 from app.services.external_gps_service import build_external_gps_links
 from app.services.geo_utils import (
+    compute_bbox,
+    haversine_meters,
     normalize_and_validate_polygon,
     resolve_max_passengers,
     slugify,
@@ -57,7 +62,13 @@ from app.services.trip_generator import (
     reroute_trip_in_db,
     run_trip_generation,
 )
-from app.services.valhalla_service import ValhallaError, compute_route
+from app.services.valhalla_service import (
+    ValhallaError,
+    compute_route,
+    enrich_valhalla_traffic_controls,
+)
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/trips", tags=["Trips"])
 
@@ -176,6 +187,7 @@ def serialize_trip_list_item(trip: Trip, current_user_id: int) -> TripListItemOu
         avoid_tolls=bool(trip.avoid_tolls),
         max_passengers=trip.max_passengers,
         status=trip.status,  # type: ignore[arg-type]
+        source=(trip.source or "generated"),  # type: ignore[arg-type]
         total_distance_meters=trip.total_distance_meters,
         total_duration_seconds=trip.total_duration_seconds,
         start_label=trip.start_label,
@@ -232,6 +244,7 @@ def serialize_trip_detail(trip: Trip, current_user_id: int) -> TripDetailOut:
         avoid_tolls=bool(trip.avoid_tolls),
         max_passengers=trip.max_passengers,
         status=trip.status,  # type: ignore[arg-type]
+        source=(trip.source or "generated"),  # type: ignore[arg-type]
         total_distance_meters=trip.total_distance_meters,
         total_duration_seconds=trip.total_duration_seconds,
         max_distance_meters=trip.max_distance_meters,
@@ -668,6 +681,110 @@ async def list_trips(
     return TripListResponse(data=[serialize_trip_list_item(t, user.id) for t in trips])
 
 
+@router.post("/from-recording", response_model=TripDetailResponse, status_code=status.HTTP_201_CREATED)
+async def create_trip_from_recording(
+    payload: TripFromRecordingRequest,
+    user: User = Depends(get_verified_user),
+    db: AsyncSession = Depends(get_db),
+) -> TripDetailResponse:
+    title = payload.title.strip()
+    if not title:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Le titre du trajet ne peut pas être vide.",
+        )
+
+    clean_coords: list[list[float]] = []
+    for pt in payload.coordinates:
+        if not isinstance(pt, (list, tuple)) or len(pt) < 2:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Chaque coordonnée doit être au format [longitude, latitude].",
+            )
+        lng = float(pt[0])
+        lat = float(pt[1])
+        if not (-180.0 <= lng <= 180.0 and -90.0 <= lat <= 90.0):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Coordonnées hors limites (lon: [-180,180], lat: [-90,90]).",
+            )
+        clean_coords.append([round(lng, 6), round(lat, 6)])
+
+    computed_dist = 0
+    for i in range(1, len(clean_coords)):
+        c0 = clean_coords[i - 1]
+        c1 = clean_coords[i]
+        computed_dist += int(round(haversine_meters(c0[1], c0[0], c1[1], c1[0])))
+
+    total_distance = (
+        int(payload.total_distance_meters)
+        if payload.total_distance_meters is not None and payload.total_distance_meters > 0
+        else computed_dist
+    )
+    bbox = compute_bbox(clean_coords)
+    route_geojson_str = json.dumps({"type": "LineString", "coordinates": clean_coords})
+    valhalla_str = (
+        json.dumps(payload.valhalla_response)
+        if isinstance(payload.valhalla_response, dict)
+        else None
+    )
+
+    car_cap = payload.car_capacity or user.default_car_capacity
+    max_passengers = resolve_max_passengers(payload.transport_mode, int(car_cap))
+    start_lng, start_lat = clean_coords[0][0], clean_coords[0][1]
+    end_lng, end_lat = clean_coords[-1][0], clean_coords[-1][1]
+    start_label = (payload.start_label or "").strip() or f"Départ ({start_lat:.4f}, {start_lng:.4f})"
+    end_label = (payload.end_label or "").strip() or f"Arrivée ({end_lat:.4f}, {end_lng:.4f})"
+    now = utc_now()
+
+    trip = Trip(
+        creator_id=user.id,
+        title=title,
+        summary=(payload.summary.strip() if payload.summary and payload.summary.strip() else None),
+        transport_mode=payload.transport_mode,
+        max_passengers=max_passengers,
+        themes_json=[],
+        avoid_highways=False if payload.transport_mode == "bike" else bool(payload.avoid_highways),
+        avoid_tolls=False if payload.transport_mode == "bike" else bool(payload.avoid_tolls),
+        start_label=start_label,
+        start_lat=start_lat,
+        start_lng=start_lng,
+        end_label=end_label,
+        end_lat=end_lat,
+        end_lng=end_lng,
+        max_distance_meters=max(1000, total_distance),
+        max_duration_seconds=None,
+        total_distance_meters=total_distance,
+        total_duration_seconds=int(payload.total_duration_seconds),
+        bbox_json=bbox,
+        route_geojson=route_geojson_str,
+        valhalla_response=valhalla_str,
+        status=payload.status,
+        source="live_recorded",
+        completed_at=(now if payload.status == "completed" else None),
+    )
+    db.add(trip)
+    await db.flush()
+
+    for idx, st in enumerate(payload.stops, start=1):
+        db.add(
+            TripStop(
+                trip_id=trip.id,
+                position=idx,
+                name=(st.label or "").strip() or f"Étape {idx}",
+                category="custom",
+                latitude=st.latitude,
+                longitude=st.longitude,
+                suggested_duration_minutes=15,
+            )
+        )
+
+    await db.commit()
+    loaded = await load_trip_full(db, trip.id)
+    assert loaded is not None
+    return TripDetailResponse(data=serialize_trip_detail(loaded, user.id))
+
+
 @router.get("/{trip_id}", response_model=TripDetailResponse)
 async def get_trip(
     trip_id: int,
@@ -824,6 +941,19 @@ async def get_navigation_bundle(
 ) -> NavigationBundleResponse:
     trip = assert_trip_view_access(await load_trip_full(db, trip_id), user.id)
     stops = sorted(trip.stops, key=lambda s: s.position)
+    valhalla_data = _parse_json_safe(trip.valhalla_response)
+    if isinstance(valhalla_data, dict):
+        legs = (valhalla_data.get("trip") or {}).get("legs")
+        if isinstance(legs, list) and any(
+            isinstance(leg, dict) and "tm_traffic_controls" not in leg for leg in legs
+        ):
+            try:
+                updated = await enrich_valhalla_traffic_controls(valhalla_data, timeout=8.0)
+                if updated:
+                    trip.valhalla_response = json.dumps(valhalla_data)
+                    await db.commit()
+            except Exception as exc:
+                logger.debug("Lazy traffic controls enrichment skipped for trip %s: %s", trip_id, exc)
     return NavigationBundleResponse(
         data=NavigationBundleOut(
             trip_id=trip.id,
@@ -831,7 +961,7 @@ async def get_navigation_bundle(
             transport_mode=trip.transport_mode,  # type: ignore[arg-type]
             bbox=trip.bbox_json,
             route_geojson=_parse_json_safe(trip.route_geojson),
-            valhalla_response=_parse_json_safe(trip.valhalla_response),
+            valhalla_response=valhalla_data,
             stops=[serialize_stop(s) for s in stops],
             total_distance_meters=trip.total_distance_meters,
             total_duration_seconds=trip.total_duration_seconds,

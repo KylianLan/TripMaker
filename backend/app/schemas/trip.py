@@ -22,6 +22,7 @@ TripTheme = Literal[
     "lakes_rivers",
 ]
 TripStatus = Literal["planned", "in_progress", "completed", "cancelled"]
+TripSource = Literal["generated", "live_recorded"]
 JobStatus = Literal["queued", "fetching_pois", "llm_selecting", "routing", "completed", "failed"]
 
 
@@ -115,6 +116,7 @@ class TripListItemOut(BaseModel):
     avoid_tolls: bool = False
     max_passengers: int | None = None
     status: TripStatus
+    source: TripSource = "generated"
     total_distance_meters: int
     total_duration_seconds: int
     start_label: str
@@ -155,6 +157,7 @@ class TripDetailOut(BaseModel):
     avoid_tolls: bool = False
     max_passengers: int | None = None
     status: TripStatus
+    source: TripSource = "generated"
     total_distance_meters: int
     total_duration_seconds: int
     max_distance_meters: int
@@ -195,6 +198,23 @@ class TripUpdateRequest(BaseModel):
     status: Literal["planned", "in_progress"] | None = None
     avoid_highways: bool | None = None
     avoid_tolls: bool | None = None
+
+
+class TripFromRecordingRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=180)
+    summary: str | None = Field(default=None, max_length=1000)
+    transport_mode: TransportMode = "car"
+    car_capacity: int | None = Field(default=None, ge=1, le=9)
+    avoid_highways: bool = False
+    avoid_tolls: bool = False
+    status: Literal["planned", "completed"] = "planned"
+    coordinates: list[list[float]] = Field(..., min_length=2, max_length=20000)
+    total_distance_meters: int | None = Field(default=None, ge=0)
+    total_duration_seconds: int = Field(..., ge=0)
+    start_label: str | None = Field(default=None, max_length=255)
+    end_label: str | None = Field(default=None, max_length=255)
+    stops: list[GeoPoint] = Field(default_factory=list, max_length=15)
+    valhalla_response: dict[str, Any] | None = None
 
 
 class ReorderStopsRequest(BaseModel):

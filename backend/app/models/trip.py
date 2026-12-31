@@ -66,6 +66,12 @@ class Trip(Base):
         default="planned",
         server_default="planned",
     )
+    source: Mapped[str] = mapped_column(
+        Enum("generated", "live_recorded", name="trip_source"),
+        nullable=False,
+        default="generated",
+        server_default="generated",
+    )
     scheduled_end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
     llm_model_used: Mapped[str | None] = mapped_column(String(100), nullable=True, default=None)
