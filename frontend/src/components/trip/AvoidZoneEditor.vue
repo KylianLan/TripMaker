@@ -99,17 +99,17 @@ function handleSave(): void {
     />
 
     <div class="vertex-toolbar">
-      <span class="vertex-count tabular">
+      <span class="vertex-count mono">
         {{ vertices.length }} sommet{{ vertices.length > 1 ? 's' : '' }}
         <span v-if="vertices.length < 3" class="muted">(minimum 3)</span>
       </span>
       <div class="vertex-actions">
         <AppButton variant="secondary" size="sm" :disabled="vertices.length === 0" @click="undoVertex">
-          <RotateCcw :size="14" :stroke-width="1.5" />
+          <RotateCcw :size="16" :stroke-width="1.5" />
           Annuler le point
         </AppButton>
         <AppButton variant="ghost" size="sm" :disabled="vertices.length === 0" @click="clearVertices">
-          <Trash2 :size="14" :stroke-width="1.5" />
+          <Trash2 :size="16" :stroke-width="1.5" />
           Effacer
         </AppButton>
       </div>
@@ -144,7 +144,7 @@ function handleSave(): void {
         v-model="label"
         type="text"
         class="input"
-        placeholder="Ex. Travaux D941"
+        placeholder="Travaux D941"
         maxlength="150"
       />
     </div>
@@ -155,7 +155,7 @@ function handleSave(): void {
         id="zone-details"
         v-model="details"
         class="textarea"
-        placeholder="Route barrée, verglas, déviation..."
+        placeholder="Route barrée, verglas ou déviation"
         maxlength="500"
       />
     </div>
@@ -173,7 +173,7 @@ function handleSave(): void {
 .zone-editor {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .vertex-toolbar {
@@ -191,19 +191,19 @@ function handleSave(): void {
 
 .vertex-actions {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 
 .reason-pills {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .reason-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 36px;
   padding: 0 12px;
   border-radius: var(--radius-chip);

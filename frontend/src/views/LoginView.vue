@@ -70,7 +70,7 @@ function handleGoogleInfo(): void {
   <AuthLayout>
     <div class="auth-heading">
       <h1>Connexion</h1>
-      <p class="secondary">Retrouvez vos roadtrips et vos itinéraires hors-ligne.</p>
+      <p class="secondary">Retrouvez vos roadtrips et vos itinéraires hors-ligne</p>
     </div>
 
     <div v-if="formError" class="banner banner-danger">
@@ -132,15 +132,15 @@ function handleGoogleInfo(): void {
         @click="showAdvanced = !showAdvanced"
       >
         <span>Paramètres avancés</span>
-        <ChevronDown :size="15" :stroke-width="1.5" :class="{ rotated: showAdvanced }" />
+        <ChevronDown :size="16" :stroke-width="1.5" :class="{ rotated: showAdvanced }" />
       </button>
       <div v-if="showAdvanced" class="advanced-body">
         <div class="server-line">
-          <span class="muted tabular">
+          <span class="muted mono">
             {{ settings.activeServerUrl || 'Serveur courant (/api/v1)' }}
           </span>
           <AppButton variant="secondary" size="sm" @click="showServerModal = true">
-            <Server :size="14" :stroke-width="1.5" />
+            <Server :size="16" :stroke-width="1.5" />
             Configurer
           </AppButton>
         </div>
@@ -165,7 +165,7 @@ function handleGoogleInfo(): void {
 .form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .or-row {
@@ -220,14 +220,14 @@ function handleGoogleInfo(): void {
 }
 
 .advanced-body {
-  padding-top: 10px;
+  padding-top: 12px;
 }
 
 .server-line {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   font-size: 12px;
 }
 </style>

@@ -3,15 +3,12 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   CheckCircle2,
-  Clock,
   ExternalLink,
   Navigation,
   Pencil,
   Plus,
-  Route,
   Share2,
   Trash2,
-  Users,
   WifiOff,
 } from 'lucide-vue-next'
 import AppButton from '@/components/common/AppButton.vue'
@@ -123,7 +120,7 @@ async function loadTrip(): Promise<void> {
         offlineTilesBuffer.value = await readTilesBuffer(cached.tilesPath)
       }
     } else {
-      settings.notify('Voyage introuvable ou serveur inaccessible.', 'danger')
+      settings.notify('Voyage introuvable ou serveur inaccessible', 'danger')
     }
   }
 }
@@ -142,7 +139,7 @@ async function saveEdit(): Promise<void> {
   if (!trip.value) return
   const cleanedTitle = editTitle.value.trim()
   if (!cleanedTitle) {
-    settings.notify('Le titre du voyage ne peut pas être vide.', 'warning')
+    settings.notify('Le titre du voyage ne peut pas être vide', 'warning')
     return
   }
   savingEdit.value = true
@@ -155,9 +152,9 @@ async function saveEdit(): Promise<void> {
       avoid_tolls: editMode.value !== 'bike' ? editAvoidTolls.value : false,
     })
     showEditModal.value = false
-    settings.notify('Voyage mis à jour.', 'success')
+    settings.notify('Voyage mis à jour', 'success')
   } catch (err) {
-    settings.notify(extractApiError(err, 'Modification impossible.').message, 'danger')
+    settings.notify(extractApiError(err, 'Modification impossible').message, 'danger')
   } finally {
     savingEdit.value = false
   }
@@ -177,9 +174,9 @@ async function moveStop(index: number, delta: number): Promise<void> {
       trip.value.id,
       list.map((s) => s.id),
     )
-    settings.notify('Ordre des étapes recalculé.', 'success')
+    settings.notify('Ordre des étapes recalculé', 'success')
   } catch (err) {
-    settings.notify(extractApiError(err, 'Réorganisation impossible.').message, 'danger')
+    settings.notify(extractApiError(err, 'Réorganisation impossible').message, 'danger')
   } finally {
     reordering.value = false
   }
@@ -190,9 +187,9 @@ async function regenerateStop(stop: TripStop): Promise<void> {
   busyStopId.value = stop.id
   try {
     await tripsStore.regenerateStop(trip.value.id, stop.id)
-    settings.notify('Étape remplacée.', 'success')
+    settings.notify('Étape remplacée', 'success')
   } catch (err) {
-    settings.notify(extractApiError(err, 'Remplacement impossible.').message, 'danger')
+    settings.notify(extractApiError(err, 'Remplacement impossible').message, 'danger')
   } finally {
     busyStopId.value = null
   }
@@ -203,9 +200,9 @@ async function removeStop(stop: TripStop): Promise<void> {
   busyStopId.value = stop.id
   try {
     await tripsStore.deleteStop(trip.value.id, stop.id)
-    settings.notify('Étape supprimée et itinéraire recalculé.', 'info')
+    settings.notify('Étape supprimée et itinéraire recalculé', 'info')
   } catch (err) {
-    settings.notify(extractApiError(err, 'Suppression impossible.').message, 'danger')
+    settings.notify(extractApiError(err, 'Suppression impossible').message, 'danger')
   } finally {
     busyStopId.value = null
   }
@@ -231,15 +228,15 @@ async function saveZone(payload: AvoidZoneInput): Promise<void> {
   try {
     if (editingZone.value) {
       await tripsStore.updateAvoidZone(trip.value.id, editingZone.value.id, payload)
-      settings.notify('Zone modifiée et trajet recalculé.', 'success')
+      settings.notify('Zone modifiée et trajet recalculé', 'success')
     } else {
       await tripsStore.addAvoidZone(trip.value.id, payload)
-      settings.notify('Zone ajoutée et trajet recalculé.', 'success')
+      settings.notify('Zone ajoutée et trajet recalculé', 'success')
     }
     showZoneModal.value = false
     editingZone.value = null
   } catch (err) {
-    settings.notify(extractApiError(err, 'Enregistrement de la zone impossible.').message, 'danger')
+    settings.notify(extractApiError(err, 'Enregistrement de la zone impossible').message, 'danger')
   } finally {
     savingZone.value = false
   }
@@ -249,9 +246,9 @@ async function deleteZone(zoneId: number): Promise<void> {
   if (!trip.value) return
   try {
     await tripsStore.deleteAvoidZone(trip.value.id, zoneId)
-    settings.notify('Zone retirée.', 'info')
+    settings.notify('Zone retirée', 'info')
   } catch (err) {
-    settings.notify(extractApiError(err, 'Suppression de la zone impossible.').message, 'danger')
+    settings.notify(extractApiError(err, 'Suppression de la zone impossible').message, 'danger')
   }
 }
 
@@ -276,10 +273,10 @@ async function handleDeleteOrLeave(): Promise<void> {
   try {
     await tripsStore.removeTrip(trip.value.id)
     showDeleteConfirm.value = false
-    settings.notify(isCreator.value ? 'Voyage supprimé.' : 'Voyage retiré de votre liste.', 'info')
+    settings.notify(isCreator.value ? 'Voyage supprimé' : 'Voyage retiré de votre liste', 'info')
     void router.replace('/')
   } catch (err) {
-    settings.notify(extractApiError(err, 'Action impossible.').message, 'danger')
+    settings.notify(extractApiError(err, 'Action impossible').message, 'danger')
   } finally {
     deleting.value = false
   }
@@ -298,7 +295,7 @@ onMounted(() => {
       <div v-else-if="trip" key="content" class="detail-content">
       <div v-if="loadedOffline" class="banner banner-warning">
         <WifiOff :size="16" :stroke-width="1.5" />
-        <span>Affichage depuis la copie hors-ligne enregistrée sur cet appareil.</span>
+        <span>Affichage depuis la copie hors-ligne enregistrée sur cet appareil</span>
       </div>
 
       <div class="detail-layout">
@@ -318,19 +315,7 @@ onMounted(() => {
           <section class="card summary-card">
             <div class="title-row">
               <div class="title-block">
-                <div class="heading-wrap">
-                  <h2 class="trip-heading">{{ trip.title }}</h2>
-                  <button
-                    v-if="isCreator && !loadedOffline"
-                    type="button"
-                    class="mini-btn rename-trigger"
-                    aria-label="Modifier le voyage"
-                    title="Modifier le voyage"
-                    @click="openEdit"
-                  >
-                    <Pencil :size="14" :stroke-width="1.5" />
-                  </button>
-                </div>
+                <h2 class="trip-heading">{{ trip.title }}</h2>
                 <p class="route-sub">
                   {{ startLabel }}
                   <template v-if="endLabel && endLabel !== startLabel">
@@ -355,19 +340,18 @@ onMounted(() => {
               <span v-if="trip.avoid_tolls" class="chip">Sans péages</span>
             </div>
 
-            <div class="stats-strip">
-              <div class="stat-pill tabular">
-                <Route :size="15" :stroke-width="1.5" />
-                {{ formatDistance(trip.total_distance_meters) }}
+            <div class="stats-bar">
+              <div class="stat-cell">
+                <span class="stat-label">Distance</span>
+                <span class="stat-value mono">{{ formatDistance(trip.total_distance_meters) }}</span>
               </div>
-              <div class="stat-pill tabular">
-                <Clock :size="15" :stroke-width="1.5" />
-                {{ formatDuration(trip.total_duration_seconds) }}
+              <div class="stat-cell">
+                <span class="stat-label">Durée</span>
+                <span class="stat-value mono">{{ formatDuration(trip.total_duration_seconds) }}</span>
               </div>
-              <div class="stat-pill tabular">
-                <Users :size="15" :stroke-width="1.5" />
-                {{ formatTransportMode(trip.transport_mode) }} ·
-                {{ formatMaxPassengers(trip.transport_mode, trip.max_passengers) }}
+              <div class="stat-cell">
+                <span class="stat-label">{{ formatTransportMode(trip.transport_mode) }}</span>
+                <span class="stat-value mono">{{ formatMaxPassengers(trip.transport_mode, trip.max_passengers) }}</span>
               </div>
             </div>
 
@@ -391,7 +375,7 @@ onMounted(() => {
                 size="sm"
                 @click="showShareModal = true"
               >
-                <Share2 :size="14" :stroke-width="1.5" />
+                <Share2 :size="16" :stroke-width="1.5" />
                 Partager / Inviter
               </AppButton>
               <AppButton
@@ -400,7 +384,7 @@ onMounted(() => {
                 size="sm"
                 @click="openEdit"
               >
-                <Pencil :size="14" :stroke-width="1.5" />
+                <Pencil :size="16" :stroke-width="1.5" />
                 Modifier
               </AppButton>
               <AppButton
@@ -409,7 +393,7 @@ onMounted(() => {
                 size="sm"
                 @click="showCompleteConfirm = true"
               >
-                <CheckCircle2 :size="14" :stroke-width="1.5" />
+                <CheckCircle2 :size="16" :stroke-width="1.5" />
                 Terminer
               </AppButton>
               <AppButton
@@ -418,7 +402,7 @@ onMounted(() => {
                 size="sm"
                 @click="showDeleteConfirm = true"
               >
-                <Trash2 :size="14" :stroke-width="1.5" />
+                <Trash2 :size="16" :stroke-width="1.5" />
                 {{ isCreator ? 'Supprimer' : 'Quitter' }}
               </AppButton>
             </div>
@@ -434,12 +418,12 @@ onMounted(() => {
                 size="sm"
                 @click="openNewZone"
               >
-                <Plus :size="14" :stroke-width="1.5" />
+                <Plus :size="16" :stroke-width="1.5" />
                 Ajouter
               </AppButton>
             </div>
             <p v-if="!trip.avoid_zones || trip.avoid_zones.length === 0" class="muted-note">
-              Aucune zone exclue sur cet itinéraire.
+              Aucune zone exclue sur cet itinéraire
             </p>
             <ul v-else class="plain-list">
               <li v-for="zone in trip.avoid_zones" :key="zone.id" class="zone-item">
@@ -458,10 +442,10 @@ onMounted(() => {
                 </div>
                 <div v-if="canEditZones && !loadedOffline" class="zone-btns">
                   <button type="button" class="mini-btn" aria-label="Modifier" @click="openEditZone(zone)">
-                    <Pencil :size="14" :stroke-width="1.5" />
+                    <Pencil :size="16" :stroke-width="1.5" />
                   </button>
                   <button type="button" class="mini-btn mini-danger" aria-label="Supprimer" @click="deleteZone(zone.id)">
-                    <Trash2 :size="14" :stroke-width="1.5" />
+                    <Trash2 :size="16" :stroke-width="1.5" />
                   </button>
                 </div>
               </li>
@@ -487,7 +471,7 @@ onMounted(() => {
         <aside class="detail-roadbook">
           <div class="roadbook-head">
             <h3>Carnet de route</h3>
-            <span class="muted tabular">{{ sortedStops.length }} étapes</span>
+            <span class="muted mono">{{ sortedStops.length }} étapes</span>
           </div>
           <StopRoadbook
             :stops="sortedStops"
@@ -540,7 +524,7 @@ onMounted(() => {
               Éviter les péages
             </button>
           </div>
-          <span class="field-hint">Le tracé sera automatiquement recalculé.</span>
+          <span class="field-hint">Le tracé sera automatiquement recalculé</span>
         </div>
         <template #footer>
           <AppButton variant="ghost" @click="showEditModal = false">Annuler</AppButton>
@@ -635,7 +619,7 @@ onMounted(() => {
 .detail-main {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .summary-card,
@@ -643,7 +627,7 @@ onMounted(() => {
   padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .title-row {
@@ -659,20 +643,9 @@ onMounted(() => {
   min-width: 0;
 }
 
-.heading-wrap {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.rename-trigger {
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-
 .trip-heading {
   font-size: 20px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .route-prefs-row {
@@ -713,7 +686,7 @@ onMounted(() => {
 .route-sub {
   font-size: 13px;
   color: var(--text-secondary);
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
 .trip-summary {
@@ -725,25 +698,41 @@ onMounted(() => {
 .themes-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-}
-
-.stats-strip {
-  display: flex;
-  flex-wrap: wrap;
   gap: 8px;
 }
 
-.stat-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: var(--radius-chip);
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
-  font-size: 13px;
+.stats-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 0;
+  gap: 12px;
+}
+
+.stat-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+@media (min-width: 480px) {
+  .stat-cell + .stat-cell {
+    padding-left: 16px;
+    border-left: 1px solid var(--border);
+  }
+}
+
+.stat-label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.stat-value {
+  font-size: 16px;
   font-weight: 500;
+  line-height: 1.2;
   color: var(--text);
 }
 
@@ -760,7 +749,7 @@ onMounted(() => {
 .secondary-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .section-head {
@@ -787,8 +776,8 @@ onMounted(() => {
 .zone-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 12px;
+  padding: 12px;
   border-radius: var(--radius-control);
   background: var(--surface-raised);
   border: 1px solid var(--border);
@@ -847,8 +836,8 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 8px 12px;
+  gap: 12px;
+  padding: 12px;
   border-radius: var(--radius-control);
   background: var(--surface-raised);
   font-size: 14px;

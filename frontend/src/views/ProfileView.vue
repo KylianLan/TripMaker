@@ -7,14 +7,12 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
-  HardDrive,
   History,
   LogOut,
   Minus,
   Plus,
   RefreshCw,
   Server,
-  Sparkles,
   Trash2,
   Volume2,
   XCircle,
@@ -61,7 +59,7 @@ const llmProviderOptions: { value: LlmProvider; label: string; defaultModel: str
     value: 'gemini',
     label: 'Google Gemini',
     defaultModel: 'gemini-2.5-flash',
-    hint: 'Clé gratuite disponible sur aistudio.google.com.',
+    hint: 'Clé gratuite disponible sur aistudio.google.com',
   },
   { value: 'grok', label: 'Grok (xAI)', defaultModel: 'grok-3-mini' },
   { value: 'groq', label: 'Groq', defaultModel: 'llama-3.3-70b-versatile' },
@@ -88,7 +86,7 @@ watch(
 async function saveLlmSettings(): Promise<void> {
   llmError.value = null
   if (llmProvider.value === 'custom' && !llmBaseUrl.value.trim()) {
-    llmError.value = 'Veuillez renseigner une URL de base (https://...).'
+    llmError.value = 'Veuillez renseigner une URL de base (https://...)'
     return
   }
   savingLlm.value = true
@@ -109,9 +107,9 @@ async function saveLlmSettings(): Promise<void> {
     await auth.updateProfile(payload)
     llmApiKeyInput.value = ''
     showApiKey.value = false
-    settings.notify('Paramètres IA enregistrés.', 'success')
+    settings.notify('Paramètres IA enregistrés', 'success')
   } catch (err) {
-    llmError.value = extractApiError(err, 'Enregistrement impossible.').message
+    llmError.value = extractApiError(err, 'Enregistrement impossible').message
   } finally {
     savingLlm.value = false
   }
@@ -126,7 +124,7 @@ async function clearLlmApiKey(): Promise<void> {
     llmProvider.value = 'ollama'
     settings.notify('Clé API supprimée. Retour sur Ollama local.', 'info')
   } catch (err) {
-    llmError.value = extractApiError(err, 'Suppression impossible.').message
+    llmError.value = extractApiError(err, 'Suppression impossible').message
   } finally {
     savingLlm.value = false
   }
@@ -143,16 +141,16 @@ async function saveProfile(): Promise<void> {
     default_car_capacity: defaultCarCapacity.value,
   })
   if (!parsed.success) {
-    profileError.value = parsed.error.issues[0]?.message ?? 'Valeurs invalides.'
+    profileError.value = parsed.error.issues[0]?.message ?? 'Valeurs invalides'
     return
   }
 
   savingProfile.value = true
   try {
     await auth.updateProfile(parsed.data)
-    settings.notify('Profil mis à jour.', 'success')
+    settings.notify('Profil mis à jour', 'success')
   } catch (err) {
-    profileError.value = extractApiError(err, 'Enregistrement impossible.').message
+    profileError.value = extractApiError(err, 'Enregistrement impossible').message
   } finally {
     savingProfile.value = false
   }
@@ -172,15 +170,15 @@ async function testConnection(): Promise<void> {
 async function handleSyncOffline(): Promise<void> {
   try {
     await syncOffline()
-    settings.notify('Stockage hors-ligne synchronisé.', 'success')
+    settings.notify('Stockage hors-ligne synchronisé', 'success')
   } catch (err) {
-    settings.notify(extractApiError(err, 'Synchronisation impossible.').message, 'warning')
+    settings.notify(extractApiError(err, 'Synchronisation impossible').message, 'warning')
   }
 }
 
 async function handleRemoveOffline(id: number): Promise<void> {
   await removeOfflineTrip(id)
-  settings.notify('Voyage retiré du stockage local.', 'info')
+  settings.notify('Voyage retiré du stockage local', 'info')
 }
 
 async function toggleNotifications(): Promise<void> {
@@ -189,7 +187,7 @@ async function toggleNotifications(): Promise<void> {
   if (next) {
     const granted = await ensureNotificationPermission()
     if (!granted) {
-      settings.notify('Autorisez les notifications dans les réglages du téléphone.', 'warning')
+      settings.notify('Autorisez les notifications dans les réglages du téléphone', 'warning')
     }
   }
 }
@@ -232,9 +230,9 @@ onMounted(() => {
               :disabled="defaultCarCapacity <= 1"
               @click="stepCapacity(-1)"
             >
-              <Minus :size="15" :stroke-width="1.5" />
+              <Minus :size="16" :stroke-width="1.5" />
             </button>
-            <span class="stepper-val tabular">{{ defaultCarCapacity }}</span>
+            <span class="stepper-val mono">{{ defaultCarCapacity }}</span>
             <button
               type="button"
               class="stepper-btn"
@@ -242,7 +240,7 @@ onMounted(() => {
               :disabled="defaultCarCapacity >= 9"
               @click="stepCapacity(1)"
             >
-              <Plus :size="15" :stroke-width="1.5" />
+              <Plus :size="16" :stroke-width="1.5" />
             </button>
           </div>
         </div>
@@ -291,12 +289,9 @@ onMounted(() => {
     <!-- AI provider configuration -->
     <section class="card panel">
       <div class="panel-head">
-        <div class="setting-left">
-          <Sparkles :size="18" :stroke-width="1.5" class="setting-icon" />
-          <h2>Intelligence artificielle</h2>
-        </div>
+        <h2>Intelligence artificielle</h2>
         <span v-if="auth.user?.has_llm_api_key" class="status-ok">
-          <CheckCircle2 :size="15" :stroke-width="1.5" />
+          <CheckCircle2 :size="16" :stroke-width="1.5" />
           Clé enregistrée
         </span>
       </div>
@@ -325,7 +320,7 @@ onMounted(() => {
                 :placeholder="
                   auth.user?.llm_api_key_hint
                     ? `Actuelle : ${auth.user.llm_api_key_hint} (laisser vide pour conserver)`
-                    : 'Collez votre clé API...'
+                    : 'Clé API'
                 "
               />
               <button
@@ -389,11 +384,11 @@ onMounted(() => {
       <div class="panel-head">
         <h2>Serveur API</h2>
         <span v-if="serverTest === 'ok'" class="status-ok">
-          <CheckCircle2 :size="15" :stroke-width="1.5" />
+          <CheckCircle2 :size="16" :stroke-width="1.5" />
           En ligne
         </span>
         <span v-else-if="serverTest === 'fail'" class="status-fail">
-          <XCircle :size="15" :stroke-width="1.5" />
+          <XCircle :size="16" :stroke-width="1.5" />
           Injoignable
         </span>
       </div>
@@ -401,7 +396,7 @@ onMounted(() => {
         <div class="setting-left">
           <Server :size="18" :stroke-width="1.5" class="setting-icon" />
           <div class="min-0">
-            <div class="row-title tabular">
+            <div class="row-title mono">
               {{ settings.activeServerUrl || 'Origine courante (/api/v1)' }}
             </div>
             <div class="row-sub">Adresse de synchronisation des voyages</div>
@@ -421,32 +416,29 @@ onMounted(() => {
     <!-- Offline trips manager -->
     <section class="card panel">
       <div class="panel-head">
-        <div class="setting-left">
-          <HardDrive :size="18" :stroke-width="1.5" class="setting-icon" />
-          <h2>Voyages hors-ligne</h2>
-        </div>
+        <h2>Voyages hors-ligne</h2>
         <AppButton
           variant="secondary"
           size="sm"
           :loading="offlineStore.syncing"
           @click="handleSyncOffline"
         >
-          <RefreshCw :size="14" :stroke-width="1.5" />
+          <RefreshCw :size="16" :stroke-width="1.5" />
           Synchroniser
         </AppButton>
       </div>
-      <p v-if="offlineStore.lastSyncAt" class="row-sub tabular">
+      <p v-if="offlineStore.lastSyncAt" class="row-sub mono">
         Dernière synchronisation : {{ formatDateTime(offlineStore.lastSyncAt) }}
       </p>
 
       <p v-if="offlineStore.cachedTrips.length === 0" class="muted-note">
-        Aucun voyage enregistré localement.
+        Aucun voyage enregistré localement
       </p>
       <ul v-else class="offline-list">
         <li v-for="item in offlineStore.cachedTrips" :key="item.id" class="offline-row">
           <RouterLink :to="`/trips/${item.id}`" class="offline-link">
             <span class="row-title">{{ item.title }}</span>
-            <span class="row-sub tabular">
+            <span class="row-sub mono">
               {{ formatTransportMode(item.transport_mode) }}
               · {{ formatDistance(item.total_distance_meters) }}
               <template v-if="item.has_tiles"> · Carte incluse</template>
@@ -458,7 +450,7 @@ onMounted(() => {
             aria-label="Supprimer la copie hors-ligne"
             @click="handleRemoveOffline(item.id)"
           >
-            <Trash2 :size="15" :stroke-width="1.5" />
+            <Trash2 :size="16" :stroke-width="1.5" />
           </button>
         </li>
       </ul>
@@ -473,7 +465,7 @@ onMounted(() => {
           <span class="row-sub">Voyages terminés il y a plus d’un mois</span>
         </span>
       </span>
-      <ChevronRight :size="17" :stroke-width="1.5" class="muted" />
+      <ChevronRight :size="18" :stroke-width="1.5" class="muted" />
     </RouterLink>
 
     <AppButton variant="danger" block @click="handleLogout">
@@ -495,24 +487,30 @@ onMounted(() => {
 }
 
 .panel {
-  padding: 18px 16px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
+}
+
+@media (min-width: 640px) {
+  .panel {
+    padding: 20px;
+  }
 }
 
 .panel-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .capacity-row,
@@ -584,36 +582,6 @@ onMounted(() => {
   font-weight: 600;
 }
 
-.switch {
-  position: relative;
-  width: 44px;
-  height: 26px;
-  border-radius: 999px;
-  border: 1px solid var(--border-strong);
-  background: var(--surface-raised);
-  padding: 2px;
-  transition: background-color var(--t-fast) var(--ease);
-  flex-shrink: 0;
-}
-
-.switch.on {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.switch-thumb {
-  display: block;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--surface);
-  transition: transform var(--t-fast) var(--ease);
-}
-
-.switch.on .switch-thumb {
-  transform: translateX(18px);
-}
-
 .btn-row {
   display: flex;
   flex-wrap: wrap;
@@ -632,9 +600,9 @@ onMounted(() => {
 
 .key-toggle {
   position: absolute;
-  right: 6px;
-  width: 34px;
-  height: 34px;
+  right: 4px;
+  width: 36px;
+  height: 36px;
   border: none;
   border-radius: var(--radius-chip);
   background: transparent;
@@ -655,7 +623,7 @@ onMounted(() => {
 .status-fail {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
   font-size: 13px;
   font-weight: 500;
 }
@@ -681,8 +649,8 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 12px;
+  padding: 12px;
   border-radius: var(--radius-control);
   background: var(--surface-raised);
   border: 1px solid var(--border);
@@ -698,8 +666,8 @@ onMounted(() => {
 }
 
 .del-btn {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--radius-chip);
   border: 1px solid var(--border);
   background: var(--surface);

@@ -167,7 +167,7 @@ onUnmounted(() => {
   <NavigationLayout>
     <div class="nav-screen" :class="{ 'nav-screen-light': !isDarkMode }">
       <div v-if="loading" class="nav-loading">
-        Chargement de l’itinéraire...
+        Chargement de l’itinéraire
       </div>
       <template v-else-if="bundle">
         <TripMap
@@ -175,8 +175,9 @@ onUnmounted(() => {
           height="100%"
           :dark="isDarkMode"
           :hide-locate-button="true"
-          :route-coords="navigation.routeCoords.value"
-          :stops="navigation.stops.value"
+          :route-coords="navigation.displayedRouteCoords.value"
+          :stops="navigation.visibleStops.value"
+          :traffic-controls="navigation.displayedTrafficControls.value"
           :avoid-zones="bundle.avoid_zones"
           :offline-tiles-buffer="offlineTilesBuffer"
           :offline-source-key="`nav-${bundle.trip_id}`"
@@ -284,7 +285,7 @@ onUnmounted(() => {
   max-width: 640px;
   margin: 0 auto;
   z-index: 20;
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: var(--radius-control);
   background: rgba(28, 26, 24, 0.94);
   border: 1px solid rgba(212, 150, 58, 0.45);
@@ -296,7 +297,7 @@ onUnmounted(() => {
 .arrival-body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .arrival-cat {

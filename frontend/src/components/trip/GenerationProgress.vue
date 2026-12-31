@@ -38,20 +38,20 @@ const activeIndex = computed(() => {
   <div class="progress-card card">
     <div class="progress-head">
       <h2>{{ status === 'failed' ? 'Échec de la génération' : 'Création de l’itinéraire' }}</h2>
-      <span class="progress-pct tabular">{{ Math.round(progress) }} %</span>
+      <span class="progress-pct mono">{{ Math.round(progress) }} %</span>
     </div>
 
     <div class="progress-track" role="progressbar" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100">
       <div
         class="progress-fill"
         :class="{ failed: status === 'failed' }"
-        :style="{ width: `${Math.max(4, Math.min(100, progress))}%` }"
+        :style="{ transform: `scaleX(${Math.max(0.04, Math.min(1, progress / 100))})` }"
       />
     </div>
 
     <p v-if="status !== 'failed'" class="progress-msg">{{ message }}</p>
     <p v-if="usingPolling && status !== 'failed'" class="polling-note">
-      Suivi par actualisation régulière.
+      Suivi par actualisation régulière
     </p>
 
     <ol class="steps-list">
@@ -80,11 +80,11 @@ const activeIndex = computed(() => {
 
     <div v-if="status === 'failed'" class="banner banner-danger">
       <AlertCircle :size="16" :stroke-width="1.5" />
-      <span>{{ error || 'La génération a été interrompue.' }}</span>
+      <span>{{ error || 'La génération a été interrompue' }}</span>
     </div>
 
     <p v-else-if="status !== 'completed'" class="bg-hint">
-      Vous pouvez quitter cette page, la création continue en arrière-plan dans vos voyages.
+      Vous pouvez quitter cette page, la création continue en arrière-plan dans vos voyages
     </p>
 
     <div class="progress-actions">
@@ -132,9 +132,11 @@ const activeIndex = computed(() => {
 }
 
 .progress-fill {
+  width: 100%;
   height: 100%;
   background: var(--accent);
-  transition: width 320ms var(--ease);
+  transform-origin: left;
+  transition: transform var(--t-slow) var(--ease);
 }
 
 .progress-fill.failed {
@@ -180,13 +182,13 @@ const activeIndex = computed(() => {
 }
 
 .step-marker {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  margin-top: 1px;
+  margin-top: 0;
 }
 
 .dot {

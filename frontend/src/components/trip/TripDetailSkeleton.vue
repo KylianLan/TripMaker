@@ -77,7 +77,7 @@ defineProps<{
 .skel-roadbook {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .skel-map {
@@ -152,7 +152,7 @@ defineProps<{
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding-top: 2px;
+  padding-top: 4px;
 }
 
 .skel-chip {
@@ -196,7 +196,7 @@ defineProps<{
 }
 
 .skel-stop {
-  padding: 14px;
+  padding: 16px;
   display: flex;
   align-items: flex-start;
   gap: 12px;

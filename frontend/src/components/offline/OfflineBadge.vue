@@ -27,15 +27,15 @@ onMounted(() => {
 async function handleDownload(): Promise<void> {
   try {
     await downloadTrip(props.tripId)
-    settings.notify('Voyage enregistré pour un accès hors-ligne.', 'success')
+    settings.notify('Voyage enregistré pour un accès hors-ligne', 'success')
   } catch (err) {
-    settings.notify(extractApiError(err, 'Téléchargement hors-ligne impossible.').message, 'danger')
+    settings.notify(extractApiError(err, 'Téléchargement hors-ligne impossible').message, 'danger')
   }
 }
 
 async function handleRemove(): Promise<void> {
   await removeOfflineTrip(props.tripId)
-  settings.notify('Copie hors-ligne supprimée.', 'info')
+  settings.notify('Copie hors-ligne supprimée', 'info')
 }
 </script>
 
@@ -43,7 +43,7 @@ async function handleRemove(): Promise<void> {
   <div class="offline-control">
     <template v-if="cached">
       <span class="chip chip-success">
-        <Check :size="13" :stroke-width="1.5" />
+        <Check :size="14" :stroke-width="1.5" />
         Hors-ligne
       </span>
       <button
@@ -53,7 +53,7 @@ async function handleRemove(): Promise<void> {
         aria-label="Retirer la copie hors-ligne"
         @click="handleRemove"
       >
-        <Trash2 :size="14" :stroke-width="1.5" />
+        <Trash2 :size="16" :stroke-width="1.5" />
       </button>
     </template>
     <AppButton
@@ -63,8 +63,8 @@ async function handleRemove(): Promise<void> {
       :disabled="downloading"
       @click="handleDownload"
     >
-      <Loader2 v-if="downloading" :size="14" :stroke-width="1.5" class="spin" />
-      <Download v-else :size="14" :stroke-width="1.5" />
+      <Loader2 v-if="downloading" :size="16" :stroke-width="1.5" class="spin" />
+      <Download v-else :size="16" :stroke-width="1.5" />
       Hors-ligne
     </AppButton>
   </div>
@@ -74,12 +74,12 @@ async function handleRemove(): Promise<void> {
 .offline-control {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .remove-btn {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--radius-chip);
   border: 1px solid var(--border);
   background: var(--surface-raised);

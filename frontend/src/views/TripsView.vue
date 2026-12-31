@@ -68,7 +68,7 @@ const activeJobs = computed(() =>
 const pullProgress = computed(() => Math.min(1, pullDistance.value / PULL_THRESHOLD))
 
 const pullLabel = computed(() => {
-  if (refreshing.value) return 'Actualisation...'
+  if (refreshing.value) return 'Actualisation'
   if (pullDistance.value >= PULL_THRESHOLD) return 'Relâcher pour actualiser'
   return 'Tirer pour actualiser'
 })
@@ -117,9 +117,9 @@ function schedulePolling(): void {
           void notifyTripGenerated(item.id, item.label)
         }
         await tripsStore.fetchTrips().catch(() => undefined)
-        settings.notify('Votre itinéraire est prêt.', 'success')
+        settings.notify('Votre itinéraire est prêt', 'success')
       } else if (anyFailed) {
-        settings.notify('Une génération a échoué.', 'warning')
+        settings.notify('Une génération a échoué', 'warning')
       }
     } catch {
       // Ignore transient polling errors
@@ -233,9 +233,9 @@ async function retryJob(jobId: string): Promise<void> {
     await tripsStore.retryGenerationJob(jobId)
     prevActiveJobIds = new Set(activeJobs.value.map((j) => j.job_id))
     schedulePolling()
-    settings.notify('Génération relancée.', 'info')
+    settings.notify('Génération relancée', 'info')
   } catch (err) {
-    settings.notify(extractApiError(err, 'Impossible de relancer la génération.').message, 'danger')
+    settings.notify(extractApiError(err, 'Impossible de relancer la génération').message, 'danger')
   } finally {
     busyJobId.value = null
   }
@@ -252,7 +252,7 @@ async function dismissJob(jobId: string): Promise<void> {
     await tripsStore.dismissGenerationJob(jobId)
     prevActiveJobIds.delete(jobId)
   } catch (err) {
-    settings.notify(extractApiError(err, 'Impossible de supprimer cette demande.').message, 'danger')
+    settings.notify(extractApiError(err, 'Impossible de supprimer cette demande').message, 'danger')
   } finally {
     busyJobId.value = null
   }
@@ -262,9 +262,9 @@ async function acceptInvite(tripId: number): Promise<void> {
   busyInviteId.value = tripId
   try {
     await tripsStore.acceptInvitation(tripId)
-    settings.notify('Invitation acceptée.', 'success')
+    settings.notify('Invitation acceptée', 'success')
   } catch (err) {
-    settings.notify(extractApiError(err, 'Impossible d’accepter l’invitation.').message, 'danger')
+    settings.notify(extractApiError(err, 'Impossible d’accepter l’invitation').message, 'danger')
   } finally {
     busyInviteId.value = null
   }
@@ -274,9 +274,9 @@ async function declineInvite(tripId: number): Promise<void> {
   busyInviteId.value = tripId
   try {
     await tripsStore.declineInvitation(tripId)
-    settings.notify('Invitation refusée.', 'info')
+    settings.notify('Invitation refusée', 'info')
   } catch (err) {
-    settings.notify(extractApiError(err, 'Impossible de refuser l’invitation.').message, 'danger')
+    settings.notify(extractApiError(err, 'Impossible de refuser l’invitation').message, 'danger')
   } finally {
     busyInviteId.value = null
   }
@@ -316,7 +316,7 @@ onUnmounted(() => {
       class="pull-indicator"
       :class="{ 'is-dragging': isDragging }"
       :style="{
-        height: `${pullDistance}px`,
+        transform: `translateY(${pullDistance - PULL_THRESHOLD}px)`,
         opacity: pullDistance > 8 || refreshing ? 1 : 0,
       }"
       aria-live="polite"
@@ -345,7 +345,7 @@ onUnmounted(() => {
     <section v-if="tripsStore.generationJobs.length > 0 && !tripsStore.isOfflineMode" class="section">
       <div class="section-head">
         <h2>En cours de création</h2>
-        <span class="chip chip-accent tabular">{{ tripsStore.generationJobs.length }}</span>
+        <span class="section-count mono">{{ tripsStore.generationJobs.length }}</span>
       </div>
 
       <div class="jobs-grid">
@@ -385,7 +385,7 @@ onUnmounted(() => {
               {{ job.start_label }}
               <template v-if="!isLoopJob(job)"> → {{ job.end_label }}</template>
             </h3>
-            <p class="job-meta tabular">
+            <p class="job-meta mono">
               <span v-if="isLoopJob(job)">Boucle · </span>
               {{ Math.round(job.max_distance_km) }} km
               <template v-if="job.max_duration_minutes != null">
@@ -396,8 +396,8 @@ onUnmounted(() => {
 
           <template v-if="job.status === 'failed'">
             <div class="job-error">
-              <AlertCircle :size="15" :stroke-width="1.5" class="job-error-icon" />
-              <span>{{ job.error_message || 'La génération a échoué.' }}</span>
+              <AlertCircle :size="16" :stroke-width="1.5" class="job-error-icon" />
+              <span>{{ job.error_message || 'La génération a échoué' }}</span>
             </div>
             <div class="job-actions">
               <AppButton
@@ -406,7 +406,7 @@ onUnmounted(() => {
                 :loading="busyJobId === job.job_id"
                 @click="retryJob(job.job_id)"
               >
-                <RotateCw :size="14" :stroke-width="1.5" />
+                <RotateCw :size="16" :stroke-width="1.5" />
                 Réessayer
               </AppButton>
               <AppButton
@@ -415,7 +415,7 @@ onUnmounted(() => {
                 :disabled="busyJobId === job.job_id"
                 @click="editFailedJob(job)"
               >
-                <SlidersHorizontal :size="14" :stroke-width="1.5" />
+                <SlidersHorizontal :size="16" :stroke-width="1.5" />
                 Modifier
               </AppButton>
               <AppButton
@@ -424,7 +424,7 @@ onUnmounted(() => {
                 :disabled="busyJobId === job.job_id"
                 @click="dismissJob(job.job_id)"
               >
-                <Trash2 :size="14" :stroke-width="1.5" />
+                <Trash2 :size="16" :stroke-width="1.5" />
                 Supprimer
               </AppButton>
             </div>
@@ -433,13 +433,13 @@ onUnmounted(() => {
           <template v-else>
             <div class="job-progress-head">
               <span class="job-status-msg">
-                <Loader2 :size="14" :stroke-width="1.5" class="spin job-spinner" />
+                <Loader2 :size="16" :stroke-width="1.5" class="spin job-spinner" />
                 {{ job.message }}
               </span>
-              <span class="job-pct tabular">{{ Math.round(job.progress) }} %</span>
+              <span class="job-pct mono">{{ Math.round(job.progress) }} %</span>
             </div>
             <div class="job-progress-track" role="progressbar" :aria-valuenow="job.progress" aria-valuemin="0" aria-valuemax="100">
-              <div class="job-progress-fill" :style="{ width: `${Math.max(4, Math.min(100, job.progress))}%` }" />
+              <div class="job-progress-fill" :style="{ transform: `scaleX(${Math.max(0.04, Math.min(1, job.progress / 100))})` }" />
             </div>
           </template>
         </article>
@@ -450,7 +450,7 @@ onUnmounted(() => {
     <section v-if="tripsStore.pendingInvitations.length > 0 && !tripsStore.isOfflineMode" class="section">
       <div class="section-head">
         <h2>Invitations reçues</h2>
-        <span class="chip chip-accent tabular">{{ tripsStore.pendingInvitations.length }}</span>
+        <span class="section-count mono">{{ tripsStore.pendingInvitations.length }}</span>
       </div>
       <div class="invites-grid">
         <article
@@ -459,14 +459,14 @@ onUnmounted(() => {
           class="invite-card card"
         >
           <div class="invite-top">
-            <Mail :size="15" :stroke-width="1.5" class="invite-icon" />
+            <Mail :size="16" :stroke-width="1.5" class="invite-icon" />
             <span class="invite-meta">
               {{ inv.invited_by_name }} vous invite en tant que
               {{ inv.role === 'traveler' ? 'voyageur' : 'lecteur' }}
             </span>
           </div>
           <h3 class="invite-title">{{ inv.trip_title }}</h3>
-          <p class="invite-stats tabular">
+          <p class="invite-stats mono">
             {{ formatTransportMode(inv.transport_mode) }}
             · {{ formatDistance(inv.total_distance_meters) }}
             · {{ formatDuration(inv.total_duration_seconds) }}
@@ -478,7 +478,7 @@ onUnmounted(() => {
               :loading="busyInviteId === inv.trip_id"
               @click="acceptInvite(inv.trip_id)"
             >
-              <Check :size="14" :stroke-width="1.5" />
+              <Check :size="16" :stroke-width="1.5" />
               Accepter
             </AppButton>
             <AppButton
@@ -487,7 +487,7 @@ onUnmounted(() => {
               :disabled="busyInviteId === inv.trip_id"
               @click="declineInvite(inv.trip_id)"
             >
-              <X :size="14" :stroke-width="1.5" />
+              <X :size="16" :stroke-width="1.5" />
               Refuser
             </AppButton>
           </div>
@@ -501,7 +501,7 @@ onUnmounted(() => {
         <h2>Itinéraires actifs</h2>
         <div class="head-actions">
           <RouterLink to="/recap" class="recap-link">
-            <History :size="15" :stroke-width="1.5" />
+            <History :size="16" :stroke-width="1.5" />
             Souvenirs passés
           </RouterLink>
           <button
@@ -512,7 +512,7 @@ onUnmounted(() => {
             :disabled="refreshing"
             @click="triggerRefresh"
           >
-            <RefreshCw :size="15" :stroke-width="1.5" :class="{ spin: refreshing }" />
+            <RefreshCw :size="16" :stroke-width="1.5" :class="{ spin: refreshing }" />
           </button>
         </div>
       </div>
@@ -540,12 +540,12 @@ onUnmounted(() => {
           title="Aucun voyage en cours"
           :description="
             tripsStore.isOfflineMode
-              ? 'Téléchargez un voyage en ligne pour y accéder sans réseau.'
-              : 'Créez un roadtrip adapté à votre voiture, moto ou vélo.'
+              ? 'Téléchargez un voyage en ligne pour y accéder sans réseau'
+              : 'Créez un roadtrip adapté à votre voiture, moto ou vélo'
           "
         >
           <template #icon>
-            <Compass :size="20" :stroke-width="1.5" />
+            <Compass :size="18" :stroke-width="1.5" />
           </template>
         </EmptyState>
 
@@ -562,7 +562,7 @@ onUnmounted(() => {
 
     <div v-if="!tripsStore.isOfflineMode" class="generate-bottom-bar">
       <RouterLink to="/generate" class="generate-bottom-btn">
-        <Compass :size="18" :stroke-width="1.75" />
+        <Compass :size="18" :stroke-width="1.5" />
         <span>Générer un voyage</span>
       </RouterLink>
     </div>
@@ -574,16 +574,19 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  padding-bottom: 76px;
+  padding-bottom: 80px;
 }
 
 .pull-indicator {
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  height: 56px;
   overflow: hidden;
-  margin-top: -16px;
-  transition: height 220ms var(--ease), opacity 180ms var(--ease);
+  margin-top: -56px;
+  margin-bottom: -16px;
+  pointer-events: none;
+  transition: transform 220ms var(--ease), opacity 180ms var(--ease);
 }
 
 .pull-indicator.is-dragging {
@@ -594,7 +597,7 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding-bottom: 10px;
+  padding-bottom: 8px;
   font-size: 13px;
   font-weight: 500;
   color: var(--text-secondary);
@@ -613,6 +616,11 @@ onUnmounted(() => {
   gap: 12px;
 }
 
+.section-count {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
 .head-actions {
   display: flex;
   align-items: center;
@@ -622,7 +630,7 @@ onUnmounted(() => {
 .recap-link {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 13px;
   font-weight: 500;
   color: var(--text-secondary);
@@ -674,10 +682,10 @@ onUnmounted(() => {
 }
 
 .job-card {
-  padding: 14px 16px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .job-card-failed {
@@ -695,7 +703,7 @@ onUnmounted(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .job-cancel-btn {
@@ -733,7 +741,7 @@ onUnmounted(() => {
 
 .job-title {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.3;
 }
 
@@ -746,7 +754,7 @@ onUnmounted(() => {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: var(--radius-control);
   background: var(--danger-soft);
   color: var(--danger);
@@ -801,9 +809,11 @@ onUnmounted(() => {
 }
 
 .job-progress-fill {
+  width: 100%;
   height: 100%;
   background: var(--accent);
-  transition: width 320ms var(--ease);
+  transform-origin: left;
+  transition: transform var(--t-slow) var(--ease);
 }
 
 .invites-grid {
@@ -819,7 +829,7 @@ onUnmounted(() => {
 }
 
 .invite-card {
-  padding: 14px 16px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -828,19 +838,19 @@ onUnmounted(() => {
 .invite-top {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 12px;
   color: var(--text-secondary);
 }
 
 .invite-icon {
-  color: var(--accent);
+  color: var(--text-muted);
   flex-shrink: 0;
 }
 
 .invite-title {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .invite-stats {
@@ -857,13 +867,13 @@ onUnmounted(() => {
 .trips-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 14px;
+  gap: 16px;
 }
 
 .trips-skeleton-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 14px;
+  gap: 16px;
 }
 
 .skel-trip-card {
@@ -876,27 +886,27 @@ onUnmounted(() => {
 }
 
 .skel-trip-body {
-  padding: 14px 16px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .skel-trip-chip {
   width: 72px;
-  height: 22px;
+  height: 24px;
   border-radius: var(--radius-chip);
 }
 
 .skel-trip-title {
   width: 74%;
-  height: 18px;
+  height: 20px;
   border-radius: var(--radius-chip);
 }
 
 .skel-trip-sub {
   width: 52%;
-  height: 14px;
+  height: 16px;
   border-radius: var(--radius-chip);
 }
 
@@ -925,8 +935,8 @@ onUnmounted(() => {
 
 @media (min-width: 901px) {
   .generate-bottom-bar {
-    left: calc(var(--rail-w) + 28px);
-    right: 28px;
+    left: calc(var(--rail-w) + 24px);
+    right: 24px;
   }
 }
 
@@ -936,22 +946,23 @@ onUnmounted(() => {
   max-width: 440px;
   min-height: 48px;
   padding: 0 20px;
-  border-radius: 999px;
+  border-radius: var(--radius-card);
   background: var(--accent);
   color: var(--accent-text);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  box-shadow: 0 6px 20px rgba(31, 92, 67, 0.28);
-  transition: background-color var(--t-fast) var(--ease);
+  box-shadow: var(--shadow-float);
+  transition: background-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
 }
 
 .generate-bottom-btn:active {
   background: var(--accent-hover);
+  transform: scale(0.98);
   text-decoration: none;
 }
 

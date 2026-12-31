@@ -46,7 +46,12 @@ withDefaults(
   transition:
     background-color var(--t-fast) var(--ease),
     border-color var(--t-fast) var(--ease),
-    color var(--t-fast) var(--ease);
+    color var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .btn-sm {
@@ -94,13 +99,13 @@ withDefaults(
 
 .btn-secondary:active:not(:disabled) {
   border-color: var(--border-strong);
-  background: #e7dfd2;
+  background: var(--surface-active);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .btn-secondary:hover:not(:disabled) {
     border-color: var(--border-strong);
-    background: #e7dfd2;
+    background: var(--surface-active);
   }
 }
 
@@ -128,12 +133,12 @@ withDefaults(
 }
 
 .btn-danger:active:not(:disabled) {
-  background: #f5ddd9;
+  background: var(--danger-hover);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .btn-danger:hover:not(:disabled) {
-    background: #f5ddd9;
+    background: var(--danger-hover);
   }
 }
 
@@ -144,12 +149,12 @@ withDefaults(
 }
 
 .btn-nav:active:not(:disabled) {
-  background: #33302c;
+  background: var(--nav-active);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .btn-nav:hover:not(:disabled) {
-    background: #33302c;
+    background: var(--nav-active);
   }
 }
 

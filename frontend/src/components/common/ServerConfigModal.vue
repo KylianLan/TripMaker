@@ -45,7 +45,7 @@ async function handleTest(): Promise<void> {
 async function handleSave(): Promise<void> {
   settings.updateServerUrl(urlInput.value)
   await auth.loadConfig()
-  settings.notify('Adresse du serveur enregistrée.', 'success')
+  settings.notify('Adresse du serveur enregistrée', 'success')
   emit('close')
 }
 </script>
@@ -58,12 +58,12 @@ async function handleSave(): Promise<void> {
         id="server-url-input"
         v-model="urlInput"
         type="url"
-        class="input tabular"
+        class="input mono"
         placeholder="https://tripmaker.photofilter.fr"
         autocomplete="url"
       />
       <p class="field-hint">
-        Sur mobile, renseignez l’URL complète (ex. <span class="tabular">https://tripmaker.photofilter.fr</span>). Laisser vide uniquement sur la version web (<span class="tabular">/api/v1</span>).
+        Sur mobile, renseignez l’URL complète (ex. <span class="mono">https://tripmaker.photofilter.fr</span>). Laisser vide uniquement sur la version web (<span class="mono">/api/v1</span>)
       </p>
     </div>
 
@@ -100,7 +100,7 @@ async function handleSave(): Promise<void> {
 .test-fail {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 13px;
   font-weight: 500;
 }

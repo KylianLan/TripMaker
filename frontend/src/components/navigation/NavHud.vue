@@ -40,7 +40,7 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
           <ManeuverIcon :type="nav.currentManeuver?.type" :size="30" />
         </div>
         <div class="maneuver-body">
-          <div class="maneuver-dist tabular">
+          <div class="maneuver-dist mono">
             {{ formatDistance(nav.distanceToNextManeuver) }}
           </div>
           <div class="maneuver-instruction">
@@ -56,7 +56,7 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
           aria-label="Quitter le guidage"
           @click="emit('stop')"
         >
-          <X :size="20" :stroke-width="1.5" />
+          <X :size="18" :stroke-width="1.5" />
         </button>
       </div>
 
@@ -68,7 +68,7 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
     </div>
 
     <div v-if="nav.offRoute || nav.rerouting" class="hud-alert">
-      {{ nav.rerouting ? 'Recalcul de l’itinéraire en cours...' : 'Hors itinéraire — retour sur la trace' }}
+      {{ nav.rerouting ? 'Recalcul de l’itinéraire' : 'Hors itinéraire — retour sur la trace' }}
     </div>
   </header>
 
@@ -78,7 +78,7 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
       <div class="speed-cluster" aria-label="Vitesse actuelle et limitation">
         <div
           v-if="nav.speedLimitKmh !== null"
-          class="speed-limit-sign tabular"
+          class="speed-limit-sign mono"
           :aria-label="`Limitation ${nav.speedLimitKmh} km/h`"
         >
           {{ nav.speedLimitKmh }}
@@ -91,14 +91,14 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
           }"
           :aria-label="`Vitesse actuelle ${nav.currentSpeedKmh} km/h`"
         >
-          <span class="current-speed-val tabular">{{ nav.currentSpeedKmh }}</span>
+          <span class="current-speed-val mono">{{ nav.currentSpeedKmh }}</span>
           <span class="current-speed-unit">km/h</span>
         </div>
       </div>
 
       <Transition name="slide-up">
         <button v-if="showRecenter" type="button" class="recenter-pill" @click="emit('recenter')">
-          <LocateFixed :size="16" :stroke-width="1.75" />
+          <LocateFixed :size="16" :stroke-width="1.5" />
           <span>Recentrer</span>
         </button>
       </Transition>
@@ -107,15 +107,15 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
     <div class="hud-panel">
       <div class="stats-row">
         <div class="stat">
-          <span class="stat-val tabular">{{ formatDistance(nav.remainingDistanceMeters) }}</span>
+          <span class="stat-val mono">{{ formatDistance(nav.remainingDistanceMeters) }}</span>
           <span class="stat-lbl">restants</span>
         </div>
         <div class="stat">
-          <span class="stat-val tabular">{{ formatDuration(nav.remainingDurationSeconds) }}</span>
+          <span class="stat-val mono">{{ formatDuration(nav.remainingDurationSeconds) }}</span>
           <span class="stat-lbl">durée</span>
         </div>
         <div class="stat">
-          <span class="stat-val tabular">{{ formatEta(nav.remainingDurationSeconds) }}</span>
+          <span class="stat-val mono">{{ formatEta(nav.remainingDurationSeconds) }}</span>
           <span class="stat-lbl">arrivée</span>
         </div>
         <button
@@ -142,7 +142,7 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
               v-for="sp in speeds"
               :key="sp"
               type="button"
-              class="speed-btn tabular"
+              class="speed-btn mono"
               :class="{ active: nav.simulationSpeed === sp }"
               @click="emit('setSpeed', sp)"
             >
@@ -150,17 +150,17 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
             </button>
           </div>
           <button type="button" class="ctrl-btn ctrl-danger" @click="emit('stop')">
-            <Square :size="14" :stroke-width="1.5" />
+            <Square :size="16" :stroke-width="1.5" />
             Arrêter
           </button>
         </template>
         <template v-else>
           <button type="button" class="ctrl-btn ctrl-accent" @click="emit('startSim')">
-            <Play :size="15" :stroke-width="1.5" />
+            <Play :size="16" :stroke-width="1.5" />
             Simuler le trajet
           </button>
           <button type="button" class="ctrl-btn ctrl-danger" @click="emit('stop')">
-            <Square :size="14" :stroke-width="1.5" />
+            <Square :size="16" :stroke-width="1.5" />
             Arrêter
           </button>
         </template>
@@ -195,33 +195,33 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   width: 100%;
-  padding: 14px 16px;
-  border-radius: 16px;
-  background: #174532;
+  padding: 12px 16px;
+  border-radius: var(--radius-panel);
+  background: var(--nav-banner);
   border: 1px solid rgba(255, 255, 255, 0.12);
   color: #f4f7f5;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--shadow-hud-dark);
   transition: background-color 280ms var(--ease), color 280ms var(--ease);
 }
 
 .maneuver-card.has-lanes {
-  border-radius: 16px 16px 0 0;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
   box-shadow: none;
 }
 
 .hud-light .maneuver-card {
-  background: #1f5c43;
+  background: var(--accent);
   border-color: rgba(255, 255, 255, 0.18);
   color: #ffffff;
-  box-shadow: 0 6px 20px rgba(31, 27, 22, 0.2);
+  box-shadow: var(--shadow-hud-light);
 }
 
 .maneuver-icon {
   width: 48px;
   height: 48px;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   background: rgba(255, 255, 255, 0.14);
   color: #ffffff;
   display: inline-flex;
@@ -240,9 +240,8 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
 
 .maneuver-dist {
   font-size: 28px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.08;
-  letter-spacing: -0.02em;
   color: #ffffff;
 }
 
@@ -256,7 +255,7 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
 .hud-close {
   width: 40px;
   height: 40px;
-  border-radius: 50%;
+  border-radius: var(--radius-control);
   border: none;
   background: rgba(255, 255, 255, 0.14);
   color: #ffffff;
@@ -277,7 +276,7 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
   max-width: 640px;
   width: 100%;
   margin: 0 auto;
-  padding: 8px 14px;
+  padding: 8px 16px;
   border-radius: var(--radius-control);
   background: var(--nav-warning);
   color: #12110f;
@@ -299,11 +298,11 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
 .hud-floating-row {
   max-width: 640px;
   width: 100%;
-  margin: 0 auto 10px;
+  margin: 0 auto 12px;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   pointer-events: none;
 }
 
@@ -319,23 +318,23 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
   height: 48px;
   border-radius: 50%;
   background: #ffffff;
-  border: 4.5px solid #d93829;
+  border: 4px solid var(--nav-speed-sign);
   color: #12110f;
   font-size: 16px;
-  font-weight: 800;
+  font-weight: 600;
   line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--shadow-hud-dark);
   flex-shrink: 0;
 }
 
 .current-speed-badge {
   min-width: 52px;
   height: 48px;
-  padding: 0 10px;
-  border-radius: 14px;
+  padding: 0 12px;
+  border-radius: var(--radius-card);
   background: var(--nav-card);
   border: 1px solid var(--nav-border);
   color: var(--nav-text);
@@ -343,7 +342,7 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+  box-shadow: var(--shadow-hud-dark);
   transition: background-color 220ms var(--ease), border-color 220ms var(--ease), color 220ms var(--ease);
 }
 
@@ -351,42 +350,42 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
   background: var(--surface);
   border-color: var(--border);
   color: var(--text);
-  box-shadow: 0 4px 14px rgba(31, 27, 22, 0.16);
+  box-shadow: var(--shadow-hud-light);
 }
 
 .current-speed-badge.is-over {
-  background: #9e271d;
-  border-color: #d93829;
+  background: var(--nav-speed-over);
+  border-color: var(--nav-speed-sign);
   color: #ffffff;
 }
 
 .current-speed-val {
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
 }
 
 .current-speed-unit {
-  font-size: 10px;
-  font-weight: 500;
+  font-size: 11px;
+  font-weight: 400;
   line-height: 1.1;
   opacity: 0.78;
 }
 
 .recenter-pill {
   pointer-events: auto;
-  min-height: 42px;
+  min-height: 40px;
   padding: 0 16px;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--nav-card);
   border: 1px solid rgba(79, 179, 132, 0.45);
   color: var(--nav-accent);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  gap: 8px;
+  box-shadow: var(--shadow-hud-dark);
   transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 
@@ -394,7 +393,7 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
   background: var(--surface);
   border-color: rgba(31, 92, 67, 0.25);
   color: var(--accent);
-  box-shadow: 0 4px 14px rgba(31, 27, 22, 0.16);
+  box-shadow: var(--shadow-hud-light);
 }
 
 .recenter-pill:active {
@@ -419,11 +418,11 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
   max-width: 640px;
   width: 100%;
   margin: 0 auto;
-  padding: 14px 16px;
-  border-radius: 20px;
+  padding: 12px 16px;
+  border-radius: var(--radius-panel);
   background: var(--nav-card);
   border: 1px solid var(--nav-border);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+  box-shadow: var(--shadow-hud-dark);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -433,13 +432,13 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
 .hud-light .hud-panel {
   background: var(--surface);
   border-color: var(--border);
-  box-shadow: 0 8px 24px rgba(31, 27, 22, 0.14);
+  box-shadow: var(--shadow-hud-light);
 }
 
 .stats-row {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
 }
 
 .stat {
@@ -451,7 +450,7 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
 
 .stat-val {
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--nav-text);
 }
 
@@ -472,7 +471,7 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
   margin-left: auto;
   width: 44px;
   height: 44px;
-  border-radius: 50%;
+  border-radius: var(--radius-control);
   border: 1px solid var(--nav-border);
   background: var(--nav-raised);
   color: var(--nav-accent);
@@ -505,18 +504,18 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
 
 .ctrl-btn {
   flex: 1;
-  min-height: 42px;
-  padding: 0 14px;
-  border-radius: 999px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
   border: 1px solid var(--nav-border);
   background: var(--nav-raised);
   color: var(--nav-text);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .hud-light .ctrl-btn {
@@ -550,7 +549,7 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
 
 .speed-group {
   display: inline-flex;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   border: 1px solid var(--nav-border);
   overflow: hidden;
 }
@@ -566,7 +565,7 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
   background: var(--nav-raised);
   color: var(--nav-muted);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .hud-light .speed-btn {

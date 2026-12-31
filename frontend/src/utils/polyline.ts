@@ -70,12 +70,15 @@ export function bearingDegrees(lat1: number, lng1: number, lat2: number, lng2: n
 
 export interface SnapResult {
   index: number
+  segmentIndex: number
+  t: number
   distanceMeters: number
   snappedCoord: [number, number]
 }
 
 /**
- * Projects a GPS fix onto the nearest vertex/segment of a polyline within an index window.
+ * Projects a GPS fix onto the nearest vertex/segment of a polyline within an index window
+ * strictly clamped to [minIndex, maxIndex].
  */
 export function snapToPolyline(
   lat: number,
@@ -83,16 +86,41 @@ export function snapToPolyline(
   coords: [number, number][],
   hintIndex = 0,
   windowRadius = 60,
+  minIndex = 0,
+  maxIndex = coords.length - 1,
 ): SnapResult {
   if (coords.length === 0) {
-    return { index: 0, distanceMeters: Infinity, snappedCoord: [lng, lat] }
+    return {
+      index: 0,
+      segmentIndex: 0,
+      t: 0,
+      distanceMeters: Infinity,
+      snappedCoord: [lng, lat],
+    }
   }
 
-  const start = hintIndex > 0 ? Math.max(0, hintIndex - 15) : 0
-  const end = hintIndex > 0 ? Math.min(coords.length - 1, hintIndex + windowRadius) : coords.length - 1
+  const boundStart = Math.max(0, Math.min(minIndex, coords.length - 1))
+  const boundEnd = Math.max(boundStart, Math.min(maxIndex, coords.length - 1))
+
+  if (boundStart >= boundEnd) {
+    const pt = coords[boundStart]
+    return {
+      index: boundStart,
+      segmentIndex: boundStart,
+      t: 0,
+      distanceMeters: haversineMeters(lat, lng, pt[1], pt[0]),
+      snappedCoord: pt,
+    }
+  }
+
+  const hasHint = hintIndex > boundStart && hintIndex <= boundEnd
+  const start = hasHint ? Math.max(boundStart, hintIndex - 15) : boundStart
+  const end = hasHint ? Math.min(boundEnd, hintIndex + windowRadius) : boundEnd
 
   let bestDist = Infinity
   let bestIndex = start
+  let bestSegIndex = start
+  let bestT = 0
   let bestCoord: [number, number] = coords[start]
 
   const cosLat = Math.cos(toRadians(lat))
@@ -114,16 +142,54 @@ export function snapToPolyline(
     if (d < bestDist) {
       bestDist = d
       bestIndex = t > 0.5 ? i + 1 : i
+      bestSegIndex = i
+      bestT = t
       bestCoord = [px, py]
     }
   }
 
-  // Fallback global search if very far from hint window
-  if (bestDist > 200 && (start > 0 || end < coords.length - 1)) {
-    return snapToPolyline(lat, lng, coords, 0, coords.length)
+  // Fallback search strictly within [boundStart, boundEnd] if far from hint window
+  if (bestDist > 200 && (start > boundStart || end < boundEnd)) {
+    return snapToPolyline(lat, lng, coords, boundStart, boundEnd - boundStart, boundStart, boundEnd)
   }
 
-  return { index: bestIndex, distanceMeters: bestDist, snappedCoord: bestCoord }
+  return {
+    index: bestIndex,
+    segmentIndex: bestSegIndex,
+    t: bestT,
+    distanceMeters: bestDist,
+    snappedCoord: bestCoord,
+  }
+}
+
+/**
+ * Slices the active leg geometry to keep only the remaining portion from the snapped position forward.
+ */
+export function sliceRemainingLegCoords(
+  coords: [number, number][],
+  legStartIndex: number,
+  legEndIndex: number,
+  snap: SnapResult | null,
+): [number, number][] {
+  if (coords.length < 2) return []
+  const start = Math.max(0, Math.min(legStartIndex, coords.length - 1))
+  const end = Math.max(start, Math.min(legEndIndex, coords.length - 1))
+  if (end <= start) return []
+
+  if (!snap) {
+    return coords.slice(start, end + 1)
+  }
+
+  const seg = Math.max(start, Math.min(snap.segmentIndex, end))
+  if (seg >= end) return []
+  if (snap.t >= 0.999 && seg + 1 >= end) return []
+
+  const tailStart = snap.t >= 0.999 ? seg + 2 : seg + 1
+  const out: [number, number][] = [snap.snappedCoord]
+  for (let i = tailStart; i <= end; i++) {
+    out.push(coords[i])
+  }
+  return out.length >= 2 ? out : []
 }
 
 /**

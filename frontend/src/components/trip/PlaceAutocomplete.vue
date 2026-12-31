@@ -16,7 +16,7 @@ const props = withDefaults(
     id?: string
   }>(),
   {
-    placeholder: 'Rechercher une ville ou un lieu...',
+    placeholder: 'Ville ou lieu',
     allowGps: true,
     disabled: false,
     id: undefined,
@@ -102,7 +102,7 @@ async function useMyPosition(): Promise<void> {
       longitude: coords.longitude,
     })
   } catch (err) {
-    settings.notify(err instanceof Error ? err.message : 'Position GPS indisponible.', 'warning')
+    settings.notify(err instanceof Error ? err.message : 'Position GPS indisponible', 'warning')
   } finally {
     locating.value = false
   }
@@ -133,7 +133,7 @@ function handleBlur(): void {
           @focus="open = results.length > 0"
           @blur="handleBlur"
         />
-        <Loader2 v-if="searching" :size="15" :stroke-width="1.5" class="input-spinner spin" />
+        <Loader2 v-if="searching" :size="16" :stroke-width="1.5" class="input-spinner spin" />
       </div>
       <button
         v-if="allowGps"
@@ -156,7 +156,7 @@ function handleBlur(): void {
           class="dropdown-item"
           @mousedown.prevent="selectPlace(place)"
         >
-          <MapPin :size="14" :stroke-width="1.5" class="item-icon" />
+          <MapPin :size="16" :stroke-width="1.5" class="item-icon" />
           <span class="item-text">
             <span class="item-label">{{ place.label }}</span>
             <span v-if="place.region || place.country" class="item-meta">
@@ -196,7 +196,7 @@ function handleBlur(): void {
 
 .with-icon {
   padding-left: 36px;
-  padding-right: 34px;
+  padding-right: 36px;
 }
 
 .input-spinner {
@@ -236,10 +236,10 @@ function handleBlur(): void {
   z-index: 50;
   list-style: none;
   margin: 0;
-  padding: 6px;
+  padding: 4px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control);
+  border-radius: 10px;
   box-shadow: var(--shadow-float);
   max-height: 240px;
   overflow-y: auto;
@@ -250,9 +250,9 @@ function handleBlur(): void {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 10px;
+  padding: 8px 12px;
   border: none;
-  border-radius: var(--radius-chip);
+  border-radius: 6px;
   background: transparent;
   text-align: left;
   color: var(--text);

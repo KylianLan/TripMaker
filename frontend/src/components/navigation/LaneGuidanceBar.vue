@@ -120,23 +120,23 @@ function laneLabel(lane: LaneGuidanceItem): string {
   max-width: 640px;
   width: 100%;
   margin: 0 auto;
-  padding: 6px 12px 8px;
-  border-radius: 0 0 16px 16px;
-  background: #113627;
+  padding: 8px 12px;
+  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+  background: var(--nav-banner-sub);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--shadow-hud-dark);
   transition: background-color 280ms var(--ease);
 }
 
 .lane-bar-light {
-  background: #164833;
+  background: var(--nav-banner-light-sub);
   border-color: rgba(255, 255, 255, 0.16);
-  box-shadow: 0 8px 20px rgba(31, 27, 22, 0.2);
+  box-shadow: var(--shadow-hud-light);
 }
 
 .lane-slot {

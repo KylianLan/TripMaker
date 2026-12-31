@@ -20,6 +20,8 @@ export const useNavigationStore = defineStore('navigation', () => {
   const currentSpeedKmh = ref(0)
   const speedLimitKmh = ref<number | null>(null)
   const activeLanes = ref<LaneGuidanceItem[]>([])
+  const currentLegIndex = ref(0)
+  const totalLegs = ref(0)
 
   function reset(): void {
     isNavigating.value = false
@@ -37,6 +39,8 @@ export const useNavigationStore = defineStore('navigation', () => {
     currentSpeedKmh.value = 0
     speedLimitKmh.value = null
     activeLanes.value = []
+    currentLegIndex.value = 0
+    totalLegs.value = 0
   }
 
   return {
@@ -57,6 +61,8 @@ export const useNavigationStore = defineStore('navigation', () => {
     currentSpeedKmh,
     speedLimitKmh,
     activeLanes,
+    currentLegIndex,
+    totalLegs,
     reset,
   }
 })

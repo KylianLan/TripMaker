@@ -92,17 +92,18 @@ function handleConfirm(): void {
 <template>
   <AppModal :open="open" :title="title" width="560px" @close="emit('close')">
     <div class="picker-body">
-      <p class="picker-hint">Touchez la carte pour placer le point de passage souhaité.</p>
+      <p class="picker-hint">Touchez la carte pour placer le point de passage souhaité</p>
       <TripMap
         height="320px"
         :stops="previewStops"
+        :tilt-on-center="false"
         @map-click="onMapClick"
       />
 
       <div v-if="pickedCoords" class="field">
         <label class="field-label" for="picker-label">
           Nom du lieu
-          <Loader2 v-if="reversing" :size="13" :stroke-width="1.5" class="spin inline-spin" />
+          <Loader2 v-if="reversing" :size="16" :stroke-width="1.5" class="spin inline-spin" />
         </label>
         <input
           id="picker-label"
@@ -110,10 +111,10 @@ function handleConfirm(): void {
           type="text"
           class="input"
           maxlength="200"
-          placeholder="Ex. Étretat, Belvédère..."
+          placeholder="Étretat, belvédère"
         />
-        <span class="field-hint tabular">
-          <MapPin :size="12" :stroke-width="1.5" class="inline-pin" />
+        <span class="field-hint mono">
+          <MapPin :size="16" :stroke-width="1.5" class="inline-pin" />
           {{ pickedCoords[1].toFixed(5) }}, {{ pickedCoords[0].toFixed(5) }}
         </span>
       </div>
@@ -142,7 +143,7 @@ function handleConfirm(): void {
 
 .inline-spin {
   display: inline-block;
-  margin-left: 6px;
+  margin-left: 8px;
   vertical-align: middle;
 }
 

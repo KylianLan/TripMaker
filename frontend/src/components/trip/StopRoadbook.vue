@@ -50,7 +50,7 @@ function isBusy(stopId: number): boolean {
         <span class="rail-line rail-line-top" :class="{ hidden: idx === 0 }" />
         <button
           type="button"
-          class="stop-node tabular"
+          class="stop-node mono"
           :aria-label="`Voir l'étape ${stop.position} sur la carte`"
           @click="emit('focus', stop)"
         >
@@ -73,15 +73,15 @@ function isBusy(stopId: number): boolean {
               <span class="stop-cat">{{ formatStopCategory(stop.category) }}</span>
               <h3 class="stop-name">{{ stop.name }}</h3>
             </div>
-            <div v-if="stop.suggested_duration_minutes" class="stop-duration tabular">
-              <Clock :size="13" :stroke-width="1.5" />
+            <div v-if="stop.suggested_duration_minutes" class="stop-duration mono">
+              <Clock :size="16" :stroke-width="1.5" />
               {{ stop.suggested_duration_minutes }} min
             </div>
           </div>
 
           <div
             v-if="(stop.distance_from_prev_meters ?? 0) > 0 || (stop.duration_from_prev_seconds ?? 0) > 0"
-            class="leg-meta tabular"
+            class="leg-meta mono"
           >
             Depuis l’étape précédente :
             {{ formatDistance(stop.distance_from_prev_meters) }}
@@ -101,7 +101,7 @@ function isBusy(stopId: number): boolean {
               class="wiki-link"
             >
               Wikipedia
-              <ExternalLink :size="13" :stroke-width="1.5" />
+              <ExternalLink :size="16" :stroke-width="1.5" />
             </a>
             <span v-else />
 
@@ -114,7 +114,7 @@ function isBusy(stopId: number): boolean {
                 :disabled="idx === 0 || isBusy(stop.id)"
                 @click="emit('moveUp', idx)"
               >
-                <ArrowUp :size="15" :stroke-width="1.5" />
+                <ArrowUp :size="16" :stroke-width="1.5" />
               </button>
               <button
                 type="button"
@@ -124,7 +124,7 @@ function isBusy(stopId: number): boolean {
                 :disabled="idx === stops.length - 1 || isBusy(stop.id)"
                 @click="emit('moveDown', idx)"
               >
-                <ArrowDown :size="15" :stroke-width="1.5" />
+                <ArrowDown :size="16" :stroke-width="1.5" />
               </button>
               <button
                 type="button"
@@ -134,8 +134,8 @@ function isBusy(stopId: number): boolean {
                 :disabled="isBusy(stop.id)"
                 @click="emit('regenerate', stop)"
               >
-                <Loader2 v-if="busyStopId === stop.id" :size="15" :stroke-width="1.5" class="spin" />
-                <RefreshCw v-else :size="15" :stroke-width="1.5" />
+                <Loader2 v-if="busyStopId === stop.id" :size="16" :stroke-width="1.5" class="spin" />
+                <RefreshCw v-else :size="16" :stroke-width="1.5" />
               </button>
               <button
                 type="button"
@@ -145,7 +145,7 @@ function isBusy(stopId: number): boolean {
                 :disabled="isBusy(stop.id)"
                 @click="emit('remove', stop)"
               >
-                <Trash2 :size="15" :stroke-width="1.5" />
+                <Trash2 :size="16" :stroke-width="1.5" />
               </button>
             </div>
           </div>
@@ -183,7 +183,7 @@ function isBusy(stopId: number): boolean {
 }
 
 .rail-line-top {
-  flex: 0 0 18px;
+  flex: 0 0 16px;
 }
 
 .rail-line-bottom {
@@ -202,12 +202,12 @@ function isBusy(stopId: number): boolean {
   background: var(--accent);
   color: var(--accent-text);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 0 0 1px var(--accent);
+  outline: 1px solid var(--accent);
   padding: 0;
 }
 
@@ -218,7 +218,7 @@ function isBusy(stopId: number): boolean {
 }
 
 .stop-card {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   overflow: hidden;
 }
 
@@ -236,7 +236,7 @@ function isBusy(stopId: number): boolean {
 }
 
 .stop-content {
-  padding: 14px 16px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -264,7 +264,7 @@ function isBusy(stopId: number): boolean {
 
 .stop-name {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text);
 }
 
@@ -284,7 +284,7 @@ function isBusy(stopId: number): boolean {
 }
 
 .stop-story {
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--text-secondary);
 }
@@ -294,7 +294,7 @@ function isBusy(stopId: number): boolean {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 6px;
+  padding-top: 8px;
   border-top: 1px solid var(--border);
   min-height: 36px;
 }
@@ -302,7 +302,7 @@ function isBusy(stopId: number): boolean {
 .wiki-link {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   font-size: 12px;
   font-weight: 500;
   color: var(--accent);
@@ -315,8 +315,8 @@ function isBusy(stopId: number): boolean {
 }
 
 .icon-btn {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--radius-chip);
   border: 1px solid var(--border);
   background: var(--surface-raised);

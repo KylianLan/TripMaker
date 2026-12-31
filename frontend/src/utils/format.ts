@@ -10,9 +10,20 @@ export { dayjs }
 
 export function formatDistance(meters: number | undefined | null): string {
   if (meters == null || Number.isNaN(meters)) return '—'
-  if (meters < 1000) return `${Math.round(meters)} m`
-  const km = meters / 1000
-  if (km < 10) return `${km.toFixed(1).replace('.', ',')} km`
+  const safe = Math.max(0, meters)
+  if (safe < 100) {
+    const rounded10 = Math.round(safe / 10) * 10
+    return `${rounded10} m`
+  }
+  if (safe < 1000) {
+    const rounded100 = Math.round(safe / 100) * 100
+    if (rounded100 < 1000) {
+      return `${rounded100} m`
+    }
+    return '1,0 km'
+  }
+  const km = safe / 1000
+  if (km < 9.95) return `${km.toFixed(1).replace('.', ',')} km`
   return `${Math.round(km)} km`
 }
 

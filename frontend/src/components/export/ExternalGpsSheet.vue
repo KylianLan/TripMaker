@@ -61,7 +61,7 @@ const targets = computed(() => [
           <span class="gps-label">{{ item.label }}</span>
           <span class="gps-desc">{{ item.desc }}</span>
         </span>
-        <ExternalLink :size="15" :stroke-width="1.5" class="gps-ext" />
+        <ExternalLink :size="16" :stroke-width="1.5" class="gps-ext" />
       </button>
     </div>
   </AppModal>
@@ -84,7 +84,7 @@ const targets = computed(() => [
 .gps-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .gps-item {
@@ -93,7 +93,7 @@ const targets = computed(() => [
   gap: 12px;
   width: 100%;
   min-height: 52px;
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: var(--radius-control);
   border: 1px solid var(--border);
   background: var(--surface-raised);
@@ -125,7 +125,7 @@ const targets = computed(() => [
 .gps-text {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 4px;
   min-width: 0;
   flex: 1;
 }

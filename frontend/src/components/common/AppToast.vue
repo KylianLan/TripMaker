@@ -27,7 +27,7 @@ const settings = useSettingsStore()
             aria-label="Fermer"
             @click="settings.dismissToast(toast.id)"
           >
-            <X :size="14" :stroke-width="1.5" />
+            <X :size="16" :stroke-width="1.5" />
           </button>
         </div>
       </TransitionGroup>
@@ -40,7 +40,7 @@ const settings = useSettingsStore()
   position: fixed;
   left: 16px;
   right: 16px;
-  bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 12px);
+  bottom: calc(16px + var(--safe-bottom));
   z-index: 200;
   display: flex;
   flex-direction: column;
@@ -62,9 +62,9 @@ const settings = useSettingsStore()
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   max-width: 420px;
-  padding: 10px 12px;
+  padding: 12px 16px;
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);

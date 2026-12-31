@@ -160,7 +160,7 @@ function applyDraftFromStore(): void {
 function addCustomStop(place: GeoPlace | null): void {
   if (!place) return
   if (customStops.value.length >= 5) {
-    settings.notify('Maximum 5 points de passage souhaités.', 'warning')
+    settings.notify('Maximum 5 points de passage souhaités', 'warning')
     customStopDraft.value = null
     return
   }
@@ -255,7 +255,7 @@ async function handleGenerate(): Promise<void> {
   })
 
   if (!parsed.success) {
-    formError.value = parsed.error.issues[0]?.message ?? 'Veuillez compléter les champs requis.'
+    formError.value = parsed.error.issues[0]?.message ?? 'Veuillez compléter les champs requis'
     return
   }
 
@@ -276,7 +276,7 @@ async function handleGenerate(): Promise<void> {
         currentJobId.value = null
         void tripsStore.fetchGenerationJobs().catch(() => undefined)
         void notifyTripGenerated(job.id, startPlace.value?.label)
-        settings.notify('Votre itinéraire est prêt.', 'success')
+        settings.notify('Votre itinéraire est prêt', 'success')
         window.setTimeout(() => {
           void router.replace(`/trips/${tripId}`)
         }, 420)
@@ -287,7 +287,7 @@ async function handleGenerate(): Promise<void> {
       },
     })
   } catch (err) {
-    formError.value = extractApiError(err, 'Impossible de lancer la génération.').message
+    formError.value = extractApiError(err, 'Impossible de lancer la génération').message
   } finally {
     submitting.value = false
   }
@@ -361,7 +361,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
           <label class="loop-toggle">
             <input v-model="isLoop" type="checkbox" class="sr-only" />
             <span class="loop-pill" :class="{ active: isLoop }">
-              <Repeat :size="13" :stroke-width="1.5" />
+              <Repeat :size="16" :stroke-width="1.5" />
               Boucle
             </span>
           </label>
@@ -371,7 +371,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
           id="gen-start"
           v-model="startPlace"
           label="Point de départ"
-          placeholder="Ex. Clermont-Ferrand"
+          placeholder="Clermont-Ferrand"
         />
 
         <PlaceAutocomplete
@@ -388,7 +388,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
         <div class="section-head">
           <div>
             <h2>Points de passage souhaités</h2>
-            <p class="section-sub">Optionnel — jusqu’à 5 étapes imposées sur le trajet.</p>
+            <p class="section-sub">Optionnel — jusqu’à 5 étapes imposées sur le trajet</p>
           </div>
           <AppButton
             variant="secondary"
@@ -396,7 +396,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
             :disabled="customStops.length >= 5"
             @click="showPointPicker = true"
           >
-            <MapIcon :size="15" :stroke-width="1.5" />
+            <MapIcon :size="16" :stroke-width="1.5" />
             Sur la carte
           </AppButton>
         </div>
@@ -406,16 +406,16 @@ const existingZonesForEditor = (): AvoidZone[] =>
           id="gen-custom-stop"
           :model-value="customStopDraft"
           label="Ajouter un lieu"
-          placeholder="Rechercher une ville, un village, un site..."
+          placeholder="Ville, village ou site"
           @update:model-value="addCustomStop"
         />
 
         <ul v-if="customStops.length > 0" class="zones-list">
           <li v-for="(stop, idx) in customStops" :key="`${stop.latitude}-${stop.longitude}-${idx}`" class="zone-row">
-            <MapPin :size="15" :stroke-width="1.5" class="custom-pin" />
+            <MapPin :size="16" :stroke-width="1.5" class="custom-pin" />
             <div class="zone-text">
               <span class="zone-label">{{ stop.label }}</span>
-              <span class="zone-meta tabular">{{ stop.latitude.toFixed(4) }}, {{ stop.longitude.toFixed(4) }}</span>
+              <span class="zone-meta mono">{{ stop.latitude.toFixed(4) }}, {{ stop.longitude.toFixed(4) }}</span>
             </div>
             <button
               type="button"
@@ -423,13 +423,13 @@ const existingZonesForEditor = (): AvoidZone[] =>
               aria-label="Retirer le point de passage"
               @click="removeCustomStop(idx)"
             >
-              <Trash2 :size="15" :stroke-width="1.5" />
+              <Trash2 :size="16" :stroke-width="1.5" />
             </button>
           </li>
         </ul>
         <p v-else class="empty-zones">
-          <MapPin :size="15" :stroke-width="1.5" />
-          Aucun point de passage imposé.
+          <MapPin :size="16" :stroke-width="1.5" />
+          Aucun point de passage imposé
         </p>
       </section>
 
@@ -448,7 +448,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
             :aria-pressed="avoidHighways"
             @click="avoidHighways = !avoidHighways"
           >
-            <Ban :size="15" :stroke-width="1.5" />
+            <Ban :size="16" :stroke-width="1.5" />
             <span>Éviter les autoroutes</span>
           </button>
           <button
@@ -458,7 +458,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
             :aria-pressed="avoidTolls"
             @click="avoidTolls = !avoidTolls"
           >
-            <Receipt :size="15" :stroke-width="1.5" />
+            <Receipt :size="16" :stroke-width="1.5" />
             <span>Éviter les péages</span>
           </button>
         </div>
@@ -469,9 +469,9 @@ const existingZonesForEditor = (): AvoidZone[] =>
         <div class="section-head">
           <div>
             <h2>Thèmes du voyage</h2>
-            <p class="section-sub">Optionnel — choisissez jusqu’à 4 ambiances.</p>
+            <p class="section-sub">Optionnel — choisissez jusqu’à 4 ambiances</p>
           </div>
-          <span v-if="selectedThemes.length > 0" class="chip chip-accent tabular">
+          <span v-if="selectedThemes.length > 0" class="section-count mono">
             {{ selectedThemes.length }} / 4
           </span>
         </div>
@@ -486,7 +486,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
             :disabled="!selectedThemes.includes(theme.value) && selectedThemes.length >= 4"
             @click="toggleTheme(theme.value)"
           >
-            <component :is="themeIcons[theme.value]" :size="15" :stroke-width="1.5" />
+            <component :is="themeIcons[theme.value]" :size="16" :stroke-width="1.5" />
             <span>{{ theme.label }}</span>
           </button>
         </div>
@@ -499,7 +499,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
         <div class="slider-field">
           <div class="slider-head">
             <label class="field-label" for="gen-distance">Distance maximale</label>
-            <span class="slider-value tabular">{{ maxDistanceKm }} km</span>
+            <span class="slider-value mono">{{ maxDistanceKm }} km</span>
           </div>
           <input
             id="gen-distance"
@@ -509,7 +509,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
             max="350"
             step="5"
           />
-          <div class="slider-bounds tabular">
+          <div class="slider-bounds mono">
             <span>15 km</span>
             <span>350 km</span>
           </div>
@@ -532,7 +532,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
           <div v-if="limitDuration" class="slider-field">
             <div class="slider-head">
               <label class="field-label" for="gen-duration">Temps maximum</label>
-              <span class="slider-value tabular">{{ formatDurationMinutes(maxDurationMinutes) }}</span>
+              <span class="slider-value mono">{{ formatDurationMinutes(maxDurationMinutes) }}</span>
             </div>
             <input
               id="gen-duration"
@@ -542,7 +542,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
               max="600"
               step="15"
             />
-            <div class="slider-bounds tabular">
+            <div class="slider-bounds mono">
               <span>45 min</span>
               <span>10 h</span>
             </div>
@@ -555,10 +555,10 @@ const existingZonesForEditor = (): AvoidZone[] =>
             id="gen-end-date"
             v-model="scheduledEndAt"
             type="datetime-local"
-            class="input tabular"
+            class="input mono"
           />
           <span class="field-hint">
-            Passée cette date, le voyage est automatiquement archivé dans vos souvenirs (+1 mois).
+            Passée cette date, le voyage est automatiquement archivé dans vos souvenirs (+1 mois)
           </span>
         </div>
       </section>
@@ -568,10 +568,10 @@ const existingZonesForEditor = (): AvoidZone[] =>
         <div class="section-head">
           <div>
             <h2>Zones à éviter</h2>
-            <p class="section-sub">Optionnel — travaux, cols fermés ou zones dangereuses.</p>
+            <p class="section-sub">Optionnel — travaux, cols fermés ou zones dangereuses</p>
           </div>
           <AppButton variant="secondary" size="sm" @click="showZoneModal = true">
-            <Plus :size="15" :stroke-width="1.5" />
+            <Plus :size="16" :stroke-width="1.5" />
             Tracer
           </AppButton>
         </div>
@@ -594,13 +594,13 @@ const existingZonesForEditor = (): AvoidZone[] =>
               aria-label="Retirer la zone"
               @click="removeZone(idx)"
             >
-              <Trash2 :size="15" :stroke-width="1.5" />
+              <Trash2 :size="16" :stroke-width="1.5" />
             </button>
           </li>
         </ul>
         <p v-else class="empty-zones">
-          <ShieldAlert :size="15" :stroke-width="1.5" />
-          Aucune zone exclue pour ce trajet.
+          <ShieldAlert :size="16" :stroke-width="1.5" />
+          Aucune zone exclue pour ce trajet
         </p>
       </section>
 
@@ -651,10 +651,10 @@ const existingZonesForEditor = (): AvoidZone[] =>
 }
 
 .form-section {
-  padding: 18px 16px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 @media (min-width: 640px) {
@@ -670,17 +670,23 @@ const existingZonesForEditor = (): AvoidZone[] =>
   gap: 12px;
 }
 
+.section-count {
+  font-size: 13px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 .section-sub {
   font-size: 12px;
   color: var(--text-muted);
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
 .loop-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 34px;
+  gap: 8px;
+  min-height: 36px;
   padding: 0 12px;
   border-radius: var(--radius-chip);
   border: 1px solid var(--border);
@@ -735,8 +741,8 @@ const existingZonesForEditor = (): AvoidZone[] =>
 .zone-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 12px;
+  padding: 12px;
   border-radius: var(--radius-control);
   background: var(--surface-raised);
   border: 1px solid var(--border);
@@ -768,8 +774,8 @@ const existingZonesForEditor = (): AvoidZone[] =>
 }
 
 .zone-del {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--radius-chip);
   border: none;
   background: transparent;
@@ -795,7 +801,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
 }
 
 .custom-pin {
-  color: var(--accent);
+  color: var(--text-muted);
   flex-shrink: 0;
 }
 
@@ -804,7 +810,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: var(--radius-control);
   background: var(--surface-raised);
   border: 1px solid var(--border);
@@ -846,7 +852,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
   font-weight: 500;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   transition:
     color var(--t-fast) var(--ease),
     background-color var(--t-fast) var(--ease),

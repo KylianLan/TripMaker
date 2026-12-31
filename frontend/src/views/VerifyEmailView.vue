@@ -94,8 +94,8 @@ onMounted(() => {
 <template>
   <AuthLayout>
     <div class="verify-icon">
-      <CheckCircle2 v-if="verified" :size="24" :stroke-width="1.5" class="icon-success" />
-      <Mail v-else :size="24" :stroke-width="1.5" />
+      <CheckCircle2 v-if="verified" :size="18" :stroke-width="1.5" class="icon-success" />
+      <Mail v-else :size="18" :stroke-width="1.5" />
     </div>
 
     <div class="auth-heading">
@@ -170,11 +170,11 @@ onMounted(() => {
 .auth-heading {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .auth-heading p {
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.45;
 }
 
@@ -182,6 +182,6 @@ onMounted(() => {
 .actions {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 </style>

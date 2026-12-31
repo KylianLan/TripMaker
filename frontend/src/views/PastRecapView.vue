@@ -19,7 +19,7 @@ onMounted(() => {
     <div class="banner banner-info">
       <Info :size="16" :stroke-width="1.5" />
       <span>
-        Pour préserver le souvenir, les voyages terminés n’apparaissent dans ce récapitulatif qu’un mois après leur fin effective.
+        Pour préserver le souvenir, les voyages terminés n’apparaissent dans ce récapitulatif qu’un mois après leur fin effective
       </span>
     </div>
 
@@ -28,26 +28,26 @@ onMounted(() => {
     <template v-else-if="tripsStore.pastRecap">
       <div class="stats-grid">
         <div class="stat-card card">
-          <span class="stat-value tabular">{{ tripsStore.pastRecap.total_count }}</span>
           <span class="stat-label">Voyages passés</span>
+          <span class="stat-value mono">{{ tripsStore.pastRecap.total_count }}</span>
         </div>
         <div class="stat-card card">
-          <span class="stat-value tabular">{{ formatDistance(tripsStore.pastRecap.total_distance_meters) }}</span>
           <span class="stat-label">Distance parcourue</span>
+          <span class="stat-value stat-value-accent mono">{{ formatDistance(tripsStore.pastRecap.total_distance_meters) }}</span>
         </div>
         <div class="stat-card card">
-          <span class="stat-value tabular">{{ formatDuration(tripsStore.pastRecap.total_duration_seconds) }}</span>
           <span class="stat-label">Temps sur la route</span>
+          <span class="stat-value mono">{{ formatDuration(tripsStore.pastRecap.total_duration_seconds) }}</span>
         </div>
       </div>
 
       <EmptyState
         v-if="tripsStore.pastRecap.trips.length === 0"
         title="Aucun voyage à afficher pour le moment"
-        description="Vos itinéraires terminés depuis plus d’un mois seront regroupés ici."
+        description="Vos itinéraires terminés depuis plus d’un mois seront regroupés ici"
       >
         <template #icon>
-          <History :size="20" :stroke-width="1.5" />
+          <History :size="18" :stroke-width="1.5" />
         </template>
       </EmptyState>
 
@@ -73,7 +73,7 @@ onMounted(() => {
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  gap: 12px;
 }
 
 @media (max-width: 560px) {
@@ -86,14 +86,18 @@ onMounted(() => {
   padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
 }
 
 .stat-value {
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 1.1;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.05;
   color: var(--text);
+}
+
+.stat-value-accent {
+  color: var(--accent);
 }
 
 .stat-label {
@@ -104,7 +108,7 @@ onMounted(() => {
 .recap-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 14px;
+  gap: 16px;
 }
 
 @media (min-width: 640px) {

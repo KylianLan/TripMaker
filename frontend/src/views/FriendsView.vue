@@ -21,7 +21,7 @@ async function handleSendRequest(): Promise<void> {
   formError.value = null
   const parsed = friendRequestSchema.safeParse({ email: emailInput.value })
   if (!parsed.success) {
-    formError.value = parsed.error.issues[0]?.message ?? 'Adresse e-mail invalide.'
+    formError.value = parsed.error.issues[0]?.message ?? 'Adresse e-mail invalide'
     return
   }
 
@@ -29,9 +29,9 @@ async function handleSendRequest(): Promise<void> {
   try {
     await friendsStore.sendRequest(parsed.data.email)
     emailInput.value = ''
-    settings.notify('Demande d’ami envoyée.', 'success')
+    settings.notify('Demande d’ami envoyée', 'success')
   } catch (err) {
-    formError.value = extractApiError(err, 'Impossible d’envoyer la demande.').message
+    formError.value = extractApiError(err, 'Impossible d’envoyer la demande').message
   } finally {
     sending.value = false
   }
@@ -41,9 +41,9 @@ async function accept(id: number): Promise<void> {
   busyId.value = id
   try {
     await friendsStore.acceptRequest(id)
-    settings.notify('Demande acceptée.', 'success')
+    settings.notify('Demande acceptée', 'success')
   } catch (err) {
-    settings.notify(extractApiError(err, 'Action impossible.').message, 'danger')
+    settings.notify(extractApiError(err, 'Action impossible').message, 'danger')
   } finally {
     busyId.value = null
   }
@@ -53,9 +53,9 @@ async function decline(id: number): Promise<void> {
   busyId.value = id
   try {
     await friendsStore.declineRequest(id)
-    settings.notify('Demande refusée.', 'info')
+    settings.notify('Demande refusée', 'info')
   } catch (err) {
-    settings.notify(extractApiError(err, 'Action impossible.').message, 'danger')
+    settings.notify(extractApiError(err, 'Action impossible').message, 'danger')
   } finally {
     busyId.value = null
   }
@@ -65,9 +65,9 @@ async function remove(userId: number): Promise<void> {
   busyId.value = userId
   try {
     await friendsStore.removeFriend(userId)
-    settings.notify('Ami retiré de votre liste.', 'info')
+    settings.notify('Ami retiré de votre liste', 'info')
   } catch (err) {
-    settings.notify(extractApiError(err, 'Suppression impossible.').message, 'danger')
+    settings.notify(extractApiError(err, 'Suppression impossible').message, 'danger')
   } finally {
     busyId.value = null
   }
@@ -107,7 +107,7 @@ onMounted(() => {
       <section v-if="friendsStore.incoming.length > 0" class="card panel">
         <div class="panel-head">
           <h2>Demandes reçues</h2>
-          <span class="chip chip-accent tabular">{{ friendsStore.incoming.length }}</span>
+          <span class="section-count mono">{{ friendsStore.incoming.length }}</span>
         </div>
         <ul class="list">
           <li v-for="entry in friendsStore.incoming" :key="entry.id" class="row">
@@ -117,11 +117,11 @@ onMounted(() => {
             </div>
             <div class="row-actions">
               <AppButton variant="primary" size="sm" :loading="busyId === entry.id" @click="accept(entry.id)">
-                <Check :size="14" :stroke-width="1.5" />
+                <Check :size="16" :stroke-width="1.5" />
                 Accepter
               </AppButton>
               <AppButton variant="secondary" size="sm" :disabled="busyId === entry.id" @click="decline(entry.id)">
-                <X :size="14" :stroke-width="1.5" />
+                <X :size="16" :stroke-width="1.5" />
                 Refuser
               </AppButton>
             </div>
@@ -149,10 +149,10 @@ onMounted(() => {
         <EmptyState
           v-if="friendsStore.accepted.length === 0"
           title="Aucun ami pour le moment"
-          description="Ajoutez vos compagnons de route par e-mail pour partager ou planifier des voyages ensemble."
+          description="Ajoutez vos compagnons de route par e-mail pour partager ou planifier des voyages ensemble"
         >
           <template #icon>
-            <Users :size="20" :stroke-width="1.5" />
+            <Users :size="18" :stroke-width="1.5" />
           </template>
         </EmptyState>
         <ul v-else class="list card list-card">
@@ -167,7 +167,7 @@ onMounted(() => {
               :loading="busyId === entry.user.id"
               @click="remove(entry.user.id)"
             >
-              <UserMinus :size="14" :stroke-width="1.5" />
+              <UserMinus :size="16" :stroke-width="1.5" />
               Retirer
             </AppButton>
           </li>
@@ -187,7 +187,7 @@ onMounted(() => {
 }
 
 .panel {
-  padding: 18px 16px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -203,7 +203,12 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
+}
+
+.section-count {
+  font-size: 13px;
+  color: var(--text-muted);
 }
 
 .add-form {
@@ -234,8 +239,8 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 12px;
+  padding: 12px;
   border-radius: var(--radius-control);
   background: var(--surface-raised);
   border: 1px solid var(--border);
@@ -261,6 +266,6 @@ onMounted(() => {
 
 .row-actions {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 </style>

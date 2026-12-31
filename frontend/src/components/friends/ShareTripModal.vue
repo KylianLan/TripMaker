@@ -64,10 +64,10 @@ async function shareViewer(friendId: number): Promise<void> {
   capacityError.value = null
   try {
     await invitationsApi.shareViewer(props.trip.id, friendId)
-    settings.notify('Itinéraire partagé en lecture.', 'success')
+    settings.notify('Itinéraire partagé en lecture', 'success')
     emit('updated')
   } catch (err) {
-    settings.notify(extractApiError(err, 'Partage impossible.').message, 'danger')
+    settings.notify(extractApiError(err, 'Partage impossible').message, 'danger')
   } finally {
     busyKey.value = null
   }
@@ -78,10 +78,10 @@ async function inviteTraveler(friendId: number): Promise<void> {
   capacityError.value = null
   try {
     await invitationsApi.inviteTraveler(props.trip.id, friendId)
-    settings.notify('Invitation envoyée.', 'success')
+    settings.notify('Invitation envoyée', 'success')
     emit('updated')
   } catch (err) {
-    const info = extractApiError(err, 'Invitation impossible.')
+    const info = extractApiError(err, 'Invitation impossible')
     if (info.status === 409) {
       capacityError.value = info.message
     } else {
@@ -96,10 +96,10 @@ async function revoke(userId: number): Promise<void> {
   busyKey.value = `rev-${userId}`
   try {
     await invitationsApi.revokeMember(props.trip.id, userId)
-    settings.notify('Accès retiré.', 'info')
+    settings.notify('Accès retiré', 'info')
     emit('updated')
   } catch (err) {
-    settings.notify(extractApiError(err, 'Impossible de retirer ce membre.').message, 'danger')
+    settings.notify(extractApiError(err, 'Impossible de retirer ce membre').message, 'danger')
   } finally {
     busyKey.value = null
   }
@@ -111,7 +111,7 @@ async function revoke(userId: number): Promise<void> {
     <div class="capacity-box">
       <div class="capacity-left">
         <Users :size="16" :stroke-width="1.5" />
-        <span class="tabular">
+        <span class="mono">
           {{ activeTravelersCount }} voyageur{{ activeTravelersCount > 1 ? 's' : '' }}
           · {{ formatMaxPassengers(trip.transport_mode, trip.max_passengers) }}
         </span>
@@ -131,10 +131,10 @@ async function revoke(userId: number): Promise<void> {
     <section class="section">
       <h4 class="section-title">Inviter un ami</h4>
       <p v-if="friendsStore.accepted.length === 0" class="muted-note">
-        Ajoutez des amis dans l’onglet Amis pour partager ce voyage.
+        Ajoutez des amis dans l’onglet Amis pour partager ce voyage
       </p>
       <p v-else-if="availableFriends.length === 0" class="muted-note">
-        Tous vos amis ont déjà accès à ce voyage.
+        Tous vos amis ont déjà accès à ce voyage
       </p>
       <div v-else class="list">
         <div v-for="entry in availableFriends" :key="entry.user.id" class="row">
@@ -149,7 +149,7 @@ async function revoke(userId: number): Promise<void> {
               :loading="busyKey === `view-${entry.user.id}`"
               @click="shareViewer(entry.user.id)"
             >
-              <Eye :size="14" :stroke-width="1.5" />
+              <Eye :size="16" :stroke-width="1.5" />
               Partager
             </AppButton>
             <AppButton
@@ -159,7 +159,7 @@ async function revoke(userId: number): Promise<void> {
               :loading="busyKey === `inv-${entry.user.id}`"
               @click="inviteTraveler(entry.user.id)"
             >
-              <UserPlus :size="14" :stroke-width="1.5" />
+              <UserPlus :size="16" :stroke-width="1.5" />
               Inviter
             </AppButton>
           </div>
@@ -186,7 +186,7 @@ async function revoke(userId: number): Promise<void> {
             :loading="busyKey === `rev-${m.user_id}`"
             @click="revoke(m.user_id)"
           >
-            <UserMinus :size="14" :stroke-width="1.5" />
+            <UserMinus :size="16" :stroke-width="1.5" />
             Retirer
           </AppButton>
         </div>
@@ -201,7 +201,7 @@ async function revoke(userId: number): Promise<void> {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: var(--radius-control);
   background: var(--surface-raised);
   border: 1px solid var(--border);
@@ -244,8 +244,8 @@ async function revoke(userId: number): Promise<void> {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 12px;
+  padding: 12px;
   border-radius: var(--radius-control);
   background: var(--surface-raised);
   border: 1px solid var(--border);
@@ -272,6 +272,6 @@ async function revoke(userId: number): Promise<void> {
 .row-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 </style>

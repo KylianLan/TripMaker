@@ -53,7 +53,7 @@ async function handleSubmit(): Promise<void> {
   <AuthLayout>
     <div class="auth-heading">
       <h1>Créer un compte</h1>
-      <p class="secondary">Un courriel de confirmation activera votre accès.</p>
+      <p class="secondary">Un courriel de confirmation activera votre accès</p>
     </div>
 
     <div v-if="formError" class="banner banner-danger">
@@ -70,7 +70,7 @@ async function handleSubmit(): Promise<void> {
           type="text"
           class="input"
           :class="{ 'has-error': fieldErrors.name }"
-          placeholder="Kylian"
+          placeholder="Camille Martin"
           autocomplete="name"
         />
         <span v-if="fieldErrors.name" class="field-error">{{ fieldErrors.name }}</span>
@@ -117,9 +117,9 @@ async function handleSubmit(): Promise<void> {
             :disabled="defaultCarCapacity <= 1"
             @click="stepCapacity(-1)"
           >
-            <Minus :size="15" :stroke-width="1.5" />
+            <Minus :size="16" :stroke-width="1.5" />
           </button>
-          <span class="stepper-val tabular">{{ defaultCarCapacity }}</span>
+          <span class="stepper-val mono">{{ defaultCarCapacity }}</span>
           <button
             type="button"
             class="stepper-btn"
@@ -127,7 +127,7 @@ async function handleSubmit(): Promise<void> {
             :disabled="defaultCarCapacity >= 9"
             @click="stepCapacity(1)"
           >
-            <Plus :size="15" :stroke-width="1.5" />
+            <Plus :size="16" :stroke-width="1.5" />
           </button>
         </div>
       </div>
@@ -158,7 +158,7 @@ async function handleSubmit(): Promise<void> {
 .form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .capacity-box {
@@ -166,7 +166,7 @@ async function handleSubmit(): Promise<void> {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: var(--radius-control);
   background: var(--surface-raised);
   border: 1px solid var(--border);

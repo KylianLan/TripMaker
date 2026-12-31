@@ -7,8 +7,8 @@ withDefaults(
     size?: number
   }>(),
   {
-    label: 'Chargement...',
-    size: 20,
+    label: 'Chargement',
+    size: 18,
   },
 )
 </script>
@@ -25,7 +25,7 @@ withDefaults(
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   padding: 20px;
   color: var(--text-secondary);
   font-size: 14px;

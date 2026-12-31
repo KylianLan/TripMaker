@@ -4,11 +4,42 @@ import BrandLogo from '@/components/common/BrandLogo.vue'
 
 <template>
   <div class="auth-layout">
-    <div class="auth-topo" aria-hidden="true" />
+    <svg
+      class="auth-topo"
+      viewBox="0 0 1440 900"
+      preserveAspectRatio="xMidYMid slice"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M-80 210 C120 120, 290 260, 440 180 C590 100, 640 -20, 760 -60"
+        stroke="#1f5c43"
+        stroke-opacity="0.06"
+        stroke-width="1"
+      />
+      <path
+        d="M-100 310 C150 180, 350 340, 520 220 C680 110, 780 40, 920 -40"
+        stroke="#1f5c43"
+        stroke-opacity="0.06"
+        stroke-width="1"
+      />
+      <path
+        d="M780 940 C940 780, 1080 860, 1260 690 C1380 570, 1460 520, 1540 460"
+        stroke="#1f1b16"
+        stroke-opacity="0.06"
+        stroke-width="1"
+      />
+      <path
+        d="M640 960 C860 720, 1020 790, 1210 610 C1350 470, 1440 410, 1540 340"
+        stroke="#1f1b16"
+        stroke-opacity="0.06"
+        stroke-width="1"
+      />
+    </svg>
     <div class="auth-shell">
       <header class="auth-header">
         <BrandLogo :size="30" />
-        <p class="auth-tagline">Itinéraires courts en voiture, moto ou vélo.</p>
+        <p class="auth-tagline">Itinéraires courts en voiture, moto ou vélo</p>
       </header>
       <main class="auth-card card">
         <slot />
@@ -28,17 +59,13 @@ import BrandLogo from '@/components/common/BrandLogo.vue'
   background: var(--bg);
 }
 
-/* Subtle topographic contour lines — quiet, flat, zero gradients */
+/* Subtle topographic contour lines */
 .auth-topo {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-  opacity: 0.4;
-  background-image:
-    radial-gradient(circle at 18% 22%, transparent 110px, rgba(31, 92, 67, 0.06) 111px, transparent 112px),
-    radial-gradient(circle at 18% 22%, transparent 170px, rgba(31, 92, 67, 0.05) 171px, transparent 172px),
-    radial-gradient(circle at 84% 78%, transparent 130px, rgba(31, 27, 22, 0.05) 131px, transparent 132px),
-    radial-gradient(circle at 84% 78%, transparent 210px, rgba(31, 27, 22, 0.04) 211px, transparent 212px);
 }
 
 .auth-shell {
@@ -65,15 +92,15 @@ import BrandLogo from '@/components/common/BrandLogo.vue'
 }
 
 .auth-card {
-  padding: 24px 20px;
+  padding: 24px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
 }
 
 @media (min-width: 480px) {
   .auth-card {
-    padding: 28px 28px;
+    padding: 32px;
   }
 }
 </style>

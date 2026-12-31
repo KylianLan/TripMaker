@@ -44,11 +44,11 @@ function stepCapacity(delta: number): void {
         :class="{ active: modelValue === opt.value }"
         @click="emit('update:modelValue', opt.value)"
       >
-        <Car v-if="opt.value === 'car'" :size="18" :stroke-width="1.5" />
+        <Car v-if="opt.value === 'car'" :size="16" :stroke-width="1.5" />
         <svg
           v-else-if="opt.value === 'motorcycle'"
-          width="18"
-          height="18"
+          width="16"
+          height="16"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -62,9 +62,9 @@ function stepCapacity(delta: number): void {
           <path d="M8.5 16.5h4.5l2.5-5.5h-4L9 13.5" />
           <path d="M13 8h3l2.5 5.5" />
         </svg>
-        <Bike v-else :size="18" :stroke-width="1.5" />
+        <Bike v-else :size="16" :stroke-width="1.5" />
         <span class="mode-label">{{ opt.label }}</span>
-        <span class="mode-meta tabular">{{ opt.meta }}</span>
+        <span class="mode-meta mono">{{ opt.meta }}</span>
       </button>
     </div>
 
@@ -84,7 +84,7 @@ function stepCapacity(delta: number): void {
           >
             <Minus :size="16" :stroke-width="1.5" />
           </button>
-          <span class="stepper-value tabular">{{ carCapacity }}</span>
+          <span class="stepper-value mono">{{ carCapacity }}</span>
           <button
             type="button"
             class="stepper-btn"
@@ -97,10 +97,10 @@ function stepCapacity(delta: number): void {
         </div>
       </template>
       <template v-else-if="modelValue === 'motorcycle'">
-        <span class="capacity-sub">Capacité fixée à 2 personnes maximum pour une moto.</span>
+        <span class="capacity-sub">Capacité fixée à 2 personnes maximum pour une moto</span>
       </template>
       <template v-else>
-        <span class="capacity-sub">Aucune limite de participants pour une sortie à vélo.</span>
+        <span class="capacity-sub">Aucune limite de participants pour une sortie à vélo</span>
       </template>
     </div>
   </div>
@@ -171,7 +171,7 @@ function stepCapacity(delta: number): void {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: var(--radius-control);
   background: var(--surface-raised);
   border: 1px solid var(--border);

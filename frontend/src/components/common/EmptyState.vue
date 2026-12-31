@@ -25,10 +25,14 @@ defineProps<{
   align-items: center;
   text-align: center;
   gap: 8px;
-  padding: 36px 20px;
+  padding: 32px 20px;
   border-radius: var(--radius-card);
   background: var(--surface);
   border: 1px dashed var(--border-strong);
+}
+
+.empty-state h3 {
+  font-weight: 500;
 }
 
 .empty-icon {
