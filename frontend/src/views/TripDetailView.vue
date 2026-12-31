@@ -56,6 +56,7 @@ const showGpsSheet = ref(false)
 const showShareModal = ref(false)
 const showEditModal = ref(false)
 const showZoneModal = ref(false)
+const showCompleteConfirm = ref(false)
 const showDeleteConfirm = ref(false)
 
 const editTitle = ref('')
@@ -259,6 +260,7 @@ async function handleComplete(): Promise<void> {
   completing.value = true
   try {
     await tripsStore.completeTrip(trip.value.id)
+    showCompleteConfirm.value = false
     settings.notify('Voyage marqué comme terminé. Il réapparaîtra dans vos souvenirs dans 1 mois.', 'success', 5000)
     void router.replace('/')
   } catch (err) {
@@ -405,8 +407,7 @@ onMounted(() => {
                 v-if="isCreator && trip.status !== 'completed' && !loadedOffline"
                 variant="secondary"
                 size="sm"
-                :loading="completing"
-                @click="handleComplete"
+                @click="showCompleteConfirm = true"
               >
                 <CheckCircle2 :size="14" :stroke-width="1.5" />
                 Terminer
@@ -522,7 +523,7 @@ onMounted(() => {
           <div v-if="editMode !== 'bike'" class="route-prefs-row">
             <button
               type="button"
-              class="pref-chip toggle-squash"
+              class="pref-chip"
               :class="{ active: editAvoidHighways }"
               :aria-pressed="editAvoidHighways"
               @click="editAvoidHighways = !editAvoidHighways"
@@ -531,7 +532,7 @@ onMounted(() => {
             </button>
             <button
               type="button"
-              class="pref-chip toggle-squash"
+              class="pref-chip"
               :class="{ active: editAvoidTolls }"
               :aria-pressed="editAvoidTolls"
               @click="editAvoidTolls = !editAvoidTolls"
@@ -562,6 +563,22 @@ onMounted(() => {
           @save="saveZone"
           @cancel="showZoneModal = false"
         />
+      </AppModal>
+
+      <AppModal
+        :open="showCompleteConfirm"
+        title="Terminer ce voyage"
+        @close="showCompleteConfirm = false"
+      >
+        <p class="secondary">
+          Le voyage sera marqué comme terminé et apparaîtra dans vos souvenirs passés dans 1 mois.
+        </p>
+        <template #footer>
+          <AppButton variant="ghost" @click="showCompleteConfirm = false">Annuler</AppButton>
+          <AppButton variant="primary" :loading="completing" @click="handleComplete">
+            Terminer le voyage
+          </AppButton>
+        </template>
       </AppModal>
 
       <AppModal
@@ -677,8 +694,7 @@ onMounted(() => {
   transition:
     color var(--t-fast) var(--ease),
     background-color var(--t-fast) var(--ease),
-    border-color var(--t-fast) var(--ease),
-    transform 200ms var(--ease-spring);
+    border-color var(--t-fast) var(--ease);
 }
 
 @media (hover: hover) and (pointer: fine) {

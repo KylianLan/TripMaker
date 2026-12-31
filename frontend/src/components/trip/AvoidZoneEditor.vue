@@ -122,7 +122,7 @@ function handleSave(): void {
           v-for="cat in reasonOptions"
           :key="cat"
           type="button"
-          class="reason-pill toggle-squash"
+          class="reason-pill"
           :class="{ active: reason === cat }"
           :style="
             reason === cat

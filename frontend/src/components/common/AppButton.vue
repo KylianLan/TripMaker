@@ -46,12 +46,7 @@ withDefaults(
   transition:
     background-color var(--t-fast) var(--ease),
     border-color var(--t-fast) var(--ease),
-    color var(--t-fast) var(--ease),
-    transform var(--t-fast) var(--ease);
-}
-
-.btn:active:not(:disabled) {
-  transform: scale(0.98);
+    color var(--t-fast) var(--ease);
 }
 
 .btn-sm {

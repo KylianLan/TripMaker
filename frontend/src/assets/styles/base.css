@@ -311,24 +311,28 @@ input[type='range']::-moz-range-thumb {
   transform: translateY(10px);
 }
 
-/* Toggle squash primitives */
+/* Pronounced elastic squash-and-stretch on/off toggle switch */
 .tm-switch {
   position: relative;
-  width: 44px;
-  height: 26px;
+  width: 48px;
+  height: 28px;
   border-radius: 999px;
   border: 1px solid var(--border-strong);
   background: var(--surface-raised);
   padding: 2px;
   flex-shrink: 0;
+  transform-origin: center;
   transition:
-    background-color 220ms var(--ease),
-    border-color 220ms var(--ease),
-    transform 160ms var(--ease-spring);
+    background-color 240ms var(--ease),
+    border-color 240ms var(--ease);
 }
 
 .tm-switch:active:not(:disabled) {
-  transform: scale(0.94, 1.06);
+  transform: scale(0.92, 1.08);
+  transition:
+    background-color 240ms var(--ease),
+    border-color 240ms var(--ease),
+    transform 110ms var(--ease);
 }
 
 .tm-switch.on {
@@ -336,62 +340,114 @@ input[type='range']::-moz-range-thumb {
   border-color: var(--accent);
 }
 
+.tm-switch.has-toggled.on {
+  animation: tm-track-squash-on 380ms var(--ease-spring);
+}
+
+.tm-switch.has-toggled:not(.on) {
+  animation: tm-track-squash-off 380ms var(--ease-spring);
+}
+
 .tm-switch-thumb {
   display: block;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 999px;
   background: var(--surface);
-  box-shadow: 0 1px 2px rgba(31, 27, 22, 0.16);
+  box-shadow: 0 1px 3px rgba(31, 27, 22, 0.22);
+  transform-origin: center;
+  transform: translateX(0);
   transition:
     transform 260ms var(--ease-spring),
-    width 160ms var(--ease),
-    height 160ms var(--ease);
+    width 140ms var(--ease),
+    height 140ms var(--ease);
 }
 
 .tm-switch:active:not(:disabled) .tm-switch-thumb {
-  width: 25px;
-  height: 18px;
-  transform: translateY(1px);
+  width: 28px;
+  height: 19px;
+  transform: translate(0, 1.5px);
 }
 
 .tm-switch.on .tm-switch-thumb {
-  transform: translateX(18px);
+  transform: translateX(20px);
 }
 
 .tm-switch.on:active:not(:disabled) .tm-switch-thumb {
-  transform: translate(13px, 1px);
+  transform: translate(14px, 1.5px);
 }
 
-.toggle-squash {
-  transform-origin: center;
-  transition:
-    color var(--t-fast) var(--ease),
-    background-color var(--t-fast) var(--ease),
-    border-color var(--t-fast) var(--ease),
-    transform 200ms var(--ease-spring);
+.tm-switch.has-toggled.on .tm-switch-thumb {
+  animation: tm-thumb-squash-on 420ms var(--ease-spring) forwards;
 }
 
-.toggle-squash:active:not(:disabled) {
-  transform: scale(0.93, 1.05);
+.tm-switch.has-toggled:not(.on) .tm-switch-thumb {
+  animation: tm-thumb-squash-off 420ms var(--ease-spring) forwards;
 }
 
-.toggle-squash.active {
-  animation: tm-toggle-squash 260ms var(--ease-spring);
-}
-
-@keyframes tm-toggle-squash {
+@keyframes tm-track-squash-on {
   0% {
-    transform: scale(1, 1);
+    transform: scale(0.92, 1.08);
   }
   35% {
-    transform: scale(1.06, 0.92);
+    transform: scale(1.1, 0.87);
   }
-  70% {
-    transform: scale(0.98, 1.03);
+  65% {
+    transform: scale(0.96, 1.04);
   }
   100% {
     transform: scale(1, 1);
+  }
+}
+
+@keyframes tm-track-squash-off {
+  0% {
+    transform: scale(0.92, 1.08);
+  }
+  35% {
+    transform: scale(1.1, 0.87);
+  }
+  65% {
+    transform: scale(0.96, 1.04);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+@keyframes tm-thumb-squash-on {
+  0% {
+    transform: translateX(0) scale(1, 1);
+  }
+  30% {
+    transform: translateX(9px) scale(1.48, 0.7);
+  }
+  62% {
+    transform: translateX(22px) scale(0.84, 1.16);
+  }
+  82% {
+    transform: translateX(19px) scale(1.06, 0.95);
+  }
+  100% {
+    transform: translateX(20px) scale(1, 1);
+  }
+}
+
+@keyframes tm-thumb-squash-off {
+  0% {
+    transform: translateX(20px) scale(1, 1);
+  }
+  30% {
+    transform: translateX(11px) scale(1.48, 0.7);
+  }
+  62% {
+    transform: translateX(-2px) scale(0.84, 1.16);
+  }
+  82% {
+    transform: translateX(1px) scale(1.06, 0.95);
+  }
+  100% {
+    transform: translateX(0) scale(1, 1);
   }
 }
 
@@ -439,8 +495,6 @@ input[type='range']::-moz-range-thumb {
 @media (prefers-reduced-motion: reduce) {
   .tm-switch,
   .tm-switch-thumb,
-  .toggle-squash,
-  .toggle-squash.active,
   .tm-skeleton {
     animation: none !important;
     transition: opacity 150ms ease !important;

@@ -1,21 +1,59 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Compass, Map, User, Users } from 'lucide-vue-next'
+import { ArrowLeft, Compass, Map, Menu, User, Users, X } from 'lucide-vue-next'
 import BrandLogo from '@/components/common/BrandLogo.vue'
 import { useFriendsStore } from '@/stores/friends'
 import { useTripsStore } from '@/stores/trips'
+import { lockScroll, unlockScroll } from '@/utils/scrollLock'
 
 const route = useRoute()
 const router = useRouter()
 const friendsStore = useFriendsStore()
 const tripsStore = useTripsStore()
 
+const drawerOpen = ref(false)
+let scrollLocked = false
+
 const title = computed(() => String(route.meta.title ?? 'TripMaker'))
 const showBack = computed(() => Boolean(route.meta.showBack))
 
 const pendingTripsCount = computed(() => tripsStore.pendingInvitations.length)
 const pendingFriendsCount = computed(() => friendsStore.incoming.length)
+const totalBadges = computed(() => pendingTripsCount.value + pendingFriendsCount.value)
+
+const handleKeydown = (e: KeyboardEvent): void => {
+  if (e.key === 'Escape' && drawerOpen.value) {
+    drawerOpen.value = false
+  }
+}
+
+watch(drawerOpen, (open) => {
+  if (open && !scrollLocked) {
+    lockScroll()
+    scrollLocked = true
+    window.addEventListener('keydown', handleKeydown)
+  } else if (!open && scrollLocked) {
+    unlockScroll()
+    scrollLocked = false
+    window.removeEventListener('keydown', handleKeydown)
+  }
+})
+
+watch(
+  () => route.fullPath,
+  () => {
+    drawerOpen.value = false
+  },
+)
+
+onUnmounted(() => {
+  if (scrollLocked) {
+    unlockScroll()
+    scrollLocked = false
+  }
+  window.removeEventListener('keydown', handleKeydown)
+})
 
 const tabs = computed(() => [
   { name: 'trips', to: '/', label: 'Voyages', icon: Map, badge: pendingTripsCount.value },
@@ -69,6 +107,16 @@ function goBack(): void {
         <div class="topbar-inner">
           <div class="topbar-left">
             <button
+              type="button"
+              class="menu-btn"
+              aria-label="Ouvrir le menu"
+              :aria-expanded="drawerOpen"
+              @click="drawerOpen = true"
+            >
+              <Menu :size="20" :stroke-width="1.5" />
+              <span v-if="totalBadges > 0" class="menu-dot" aria-hidden="true" />
+            </button>
+            <button
               v-if="showBack"
               type="button"
               class="back-btn"
@@ -88,22 +136,39 @@ function goBack(): void {
       </main>
     </div>
 
-    <!-- Mobile bottom tab bar -->
-    <nav class="tabbar" aria-label="Navigation mobile">
-      <RouterLink
-        v-for="tab in tabs"
-        :key="tab.name"
-        :to="tab.to"
-        class="tab-link"
-        :class="{ active: isActive(tab.name) }"
-      >
-        <span class="tab-icon-wrap">
-          <component :is="tab.icon" :size="19" :stroke-width="1.5" />
-          <span v-if="tab.badge > 0" class="tab-badge tabular">{{ tab.badge }}</span>
-        </span>
-        <span class="tab-label">{{ tab.label }}</span>
-      </RouterLink>
-    </nav>
+    <!-- Mobile slide-in left sidebar drawer -->
+    <Transition name="drawer">
+      <div v-if="drawerOpen" class="drawer-root" role="dialog" aria-modal="true" aria-label="Menu de navigation">
+        <div class="drawer-backdrop" @click="drawerOpen = false" />
+        <aside class="mobile-drawer">
+          <div class="drawer-head">
+            <BrandLogo :size="26" />
+            <button
+              type="button"
+              class="drawer-close"
+              aria-label="Fermer le menu"
+              @click="drawerOpen = false"
+            >
+              <X :size="18" :stroke-width="1.5" />
+            </button>
+          </div>
+          <nav class="drawer-nav">
+            <RouterLink
+              v-for="tab in tabs"
+              :key="tab.name"
+              :to="tab.to"
+              class="drawer-link"
+              :class="{ active: isActive(tab.name) }"
+              @click="drawerOpen = false"
+            >
+              <component :is="tab.icon" :size="19" :stroke-width="1.5" />
+              <span>{{ tab.label }}</span>
+              <span v-if="tab.badge > 0" class="drawer-badge tabular">{{ tab.badge }}</span>
+            </RouterLink>
+          </nav>
+        </aside>
+      </div>
+    </Transition>
   </div>
 </template>
 
@@ -152,10 +217,40 @@ function goBack(): void {
   min-width: 0;
 }
 
+.menu-btn {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  margin-left: -6px;
+  border: none;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.menu-btn:active {
+  background: var(--surface-raised);
+}
+
+.menu-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 1.5px solid var(--surface);
+}
+
 .back-btn {
   width: 36px;
   height: 36px;
-  margin-left: -8px;
+  margin-left: -4px;
   border: none;
   border-radius: var(--radius-control);
   background: transparent;
@@ -166,6 +261,7 @@ function goBack(): void {
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .menu-btn:hover,
   .back-btn:hover {
     background: var(--surface-raised);
   }
@@ -191,60 +287,118 @@ function goBack(): void {
   width: 100%;
   max-width: 1200px;
   margin: 0 auto;
-  padding: 16px 16px calc(var(--tabbar-h) + var(--safe-bottom) + 24px);
+  padding: 16px 16px calc(var(--safe-bottom) + 24px);
 }
 
-.tabbar {
+/* Mobile slide-in left drawer */
+.drawer-root {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 40;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  height: calc(var(--tabbar-h) + var(--safe-bottom));
-  padding-bottom: var(--safe-bottom);
-  background: var(--surface);
-  border-top: 1px solid var(--border);
+  inset: 0;
+  z-index: 60;
+  display: flex;
 }
 
-.tab-link {
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(31, 27, 22, 0.36);
+}
+
+.mobile-drawer {
+  position: relative;
+  z-index: 1;
+  width: min(280px, 82vw);
+  height: 100%;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  box-shadow: var(--shadow-float);
+  padding: calc(16px + var(--safe-top)) 12px calc(16px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  color: var(--text-muted);
-  text-decoration: none;
-  font-size: 12px;
-  font-weight: 500;
-  transition: color var(--t-fast) var(--ease);
+  gap: 20px;
 }
 
-.tab-link.active {
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 0 8px;
+}
+
+.drawer-close {
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.drawer-close:active {
+  background: var(--surface-raised);
+}
+
+.drawer-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.drawer-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 500;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+
+.drawer-link.active {
+  background: var(--accent-soft);
   color: var(--accent);
 }
 
-.tab-icon-wrap {
-  position: relative;
-  display: inline-flex;
-}
-
-.tab-badge {
-  position: absolute;
-  top: -5px;
-  right: -10px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
+.drawer-badge {
+  margin-left: auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
   border-radius: 999px;
   background: var(--accent);
   color: var(--accent-text);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.drawer-enter-active,
+.drawer-leave-active {
+  transition: opacity 220ms var(--ease);
+}
+
+.drawer-enter-active .mobile-drawer,
+.drawer-leave-active .mobile-drawer {
+  transition: transform 260ms var(--ease);
+}
+
+.drawer-enter-from,
+.drawer-leave-to {
+  opacity: 0;
+}
+
+.drawer-enter-from .mobile-drawer,
+.drawer-leave-to .mobile-drawer {
+  transform: translateX(-100%);
 }
 
 @media (min-width: 901px) {
@@ -321,7 +475,8 @@ function goBack(): void {
     padding: 24px 28px 40px;
   }
 
-  .tabbar {
+  .menu-btn,
+  .drawer-root {
     display: none;
   }
 }

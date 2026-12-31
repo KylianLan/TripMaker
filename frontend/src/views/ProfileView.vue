@@ -21,6 +21,7 @@ import {
 } from 'lucide-vue-next'
 import AppButton from '@/components/common/AppButton.vue'
 import ServerConfigModal from '@/components/common/ServerConfigModal.vue'
+import ToggleSwitch from '@/components/common/ToggleSwitch.vue'
 import { ensureNotificationPermission } from '@/composables/useNotifications'
 import { useOfflineSync } from '@/composables/useOfflineSync'
 import { profileSchema } from '@/schemas/auth'
@@ -265,16 +266,11 @@ onMounted(() => {
             <div class="row-sub">Instructions en français pendant la navigation</div>
           </div>
         </div>
-        <button
-          type="button"
-          class="tm-switch"
-          :class="{ on: settings.voiceEnabled }"
-          role="switch"
-          :aria-checked="settings.voiceEnabled"
-          @click="settings.setVoiceEnabled(!settings.voiceEnabled)"
-        >
-          <span class="tm-switch-thumb" />
-        </button>
+        <ToggleSwitch
+          :model-value="settings.voiceEnabled"
+          aria-label="Annonces vocales"
+          @update:model-value="settings.setVoiceEnabled($event)"
+        />
       </div>
       <div class="setting-row">
         <div class="setting-left">
@@ -284,16 +280,11 @@ onMounted(() => {
             <div class="row-sub">Alerte quand un voyage est prêt ou disponible dans l’historique</div>
           </div>
         </div>
-        <button
-          type="button"
-          class="tm-switch"
-          :class="{ on: settings.notificationsEnabled }"
-          role="switch"
-          :aria-checked="settings.notificationsEnabled"
-          @click="toggleNotifications"
-        >
-          <span class="tm-switch-thumb" />
-        </button>
+        <ToggleSwitch
+          :model-value="settings.notificationsEnabled"
+          aria-label="Notifications téléphone"
+          @update:model-value="toggleNotifications"
+        />
       </div>
     </section>
 

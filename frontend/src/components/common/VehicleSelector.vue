@@ -40,7 +40,7 @@ function stepCapacity(delta: number): void {
         type="button"
         role="radio"
         :aria-checked="modelValue === opt.value"
-        class="mode-card toggle-squash"
+        class="mode-card"
         :class="{ active: modelValue === opt.value }"
         @click="emit('update:modelValue', opt.value)"
       >
