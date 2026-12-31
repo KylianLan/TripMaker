@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import logging
+import math
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
@@ -551,3 +553,251 @@ async def fetch_candidate_pois(
         scored.append((_score_poi(poi, transport_mode, themes=active_themes or None), poi))
 
     return _select_balanced_candidates(scored, area, active_themes, max_candidates)
+
+
+TRAFFIC_CONTROL_SAMPLE_STEP_M = 120.0
+TRAFFIC_CONTROL_CHUNK_MAX_POINTS = 220
+TRAFFIC_CONTROL_AROUND_M = 22
+TRAFFIC_CONTROL_MAX_ROUTE_DIST_M = 14.0
+TRAFFIC_SIGNAL_DEDUPE_M = 25.0
+TRAFFIC_STOP_DEDUPE_M = 15.0
+
+
+def _sample_polyline_points(
+    coords: list[list[float]],
+    step_meters: float = TRAFFIC_CONTROL_SAMPLE_STEP_M,
+) -> list[tuple[float, float]]:
+    """Sample (lat, lng) points along a [lng, lat] polyline for Overpass around queries."""
+    if not coords:
+        return []
+    sampled: list[tuple[float, float]] = [(float(coords[0][1]), float(coords[0][0]))]
+    accum = 0.0
+    for i in range(1, len(coords)):
+        prev_lng, prev_lat = float(coords[i - 1][0]), float(coords[i - 1][1])
+        cur_lng, cur_lat = float(coords[i][0]), float(coords[i][1])
+        accum += haversine_meters(prev_lat, prev_lng, cur_lat, cur_lng)
+        if accum >= step_meters:
+            sampled.append((cur_lat, cur_lng))
+            accum = 0.0
+    last_pt = (float(coords[-1][1]), float(coords[-1][0]))
+    if sampled[-1] != last_pt:
+        sampled.append(last_pt)
+    return sampled
+
+
+def _chunk_sampled_points(
+    points: list[tuple[float, float]],
+    max_points: int = TRAFFIC_CONTROL_CHUNK_MAX_POINTS,
+) -> list[list[tuple[float, float]]]:
+    if not points:
+        return []
+    if len(points) <= max_points:
+        return [points]
+    chunks: list[list[tuple[float, float]]] = []
+    step = max(2, max_points - 1)
+    idx = 0
+    while idx < len(points):
+        chunk = points[idx : idx + max_points]
+        chunks.append(chunk)
+        if idx + max_points >= len(points):
+            break
+        idx += step
+    return chunks
+
+
+def _nearest_polyline_segment(
+    lat: float,
+    lng: float,
+    coords: list[list[float]],
+) -> tuple[float, int]:
+    """Return (min_distance_meters, segment_index) from (lat, lng) to [lng, lat] polyline."""
+    if not coords:
+        return (float("inf"), 0)
+    if len(coords) == 1:
+        return (haversine_meters(lat, lng, float(coords[0][1]), float(coords[0][0])), 0)
+
+    cos_lat = math.cos(math.radians(lat))
+    best_dist = float("inf")
+    best_idx = 0
+    for i in range(len(coords) - 1):
+        ax, ay = float(coords[i][0]), float(coords[i][1])
+        bx, by = float(coords[i + 1][0]), float(coords[i + 1][1])
+        dx = (bx - ax) * cos_lat
+        dy = by - ay
+        len_sq = dx * dx + dy * dy
+        if len_sq > 0.0:
+            t = ((lng - ax) * cos_lat * dx + (lat - ay) * dy) / len_sq
+            if t < 0.0:
+                t = 0.0
+            elif t > 1.0:
+                t = 1.0
+        else:
+            t = 0.0
+        px = ax + (bx - ax) * t
+        py = ay + (by - ay) * t
+        dist = haversine_meters(lat, lng, py, px)
+        if dist < best_dist:
+            best_dist = dist
+            best_idx = i
+    return (best_dist, best_idx)
+
+
+def filter_and_dedupe_traffic_controls(
+    elements: list[dict[str, Any]],
+    leg_coords: list[list[float]],
+    *,
+    max_route_dist_m: float = TRAFFIC_CONTROL_MAX_ROUTE_DIST_M,
+    signal_dedupe_m: float = TRAFFIC_SIGNAL_DEDUPE_M,
+    stop_dedupe_m: float = TRAFFIC_STOP_DEDUPE_M,
+) -> list[dict[str, Any]]:
+    """Filter Overpass stop/traffic_signals nodes strictly onto a leg and dedupe per intersection."""
+    if not elements or len(leg_coords) < 2:
+        return []
+
+    candidates: list[tuple[int, str, float, float]] = []
+    seen_coords: set[tuple[str, int, int]] = set()
+    for elem in elements:
+        if not isinstance(elem, dict):
+            continue
+        tags = elem.get("tags") or {}
+        highway = tags.get("highway")
+        if highway == "stop":
+            kind = "stop"
+        elif highway == "traffic_signals":
+            kind = "signal"
+        else:
+            continue
+
+        lat_raw = elem.get("lat")
+        lng_raw = elem.get("lon")
+        if lat_raw is None or lng_raw is None:
+            continue
+        lat = float(lat_raw)
+        lng = float(lng_raw)
+
+        coord_key = (kind, int(round(lat * 1e6)), int(round(lng * 1e6)))
+        if coord_key in seen_coords:
+            continue
+        seen_coords.add(coord_key)
+
+        dist_m, seg_idx = _nearest_polyline_segment(lat, lng, leg_coords)
+        if dist_m > max_route_dist_m:
+            continue
+        candidates.append((seg_idx, kind, lat, lng))
+
+    candidates.sort(key=lambda item: item[0])
+    deduped: list[dict[str, Any]] = []
+    for seg_idx, kind, lat, lng in candidates:
+        threshold = signal_dedupe_m if kind == "signal" else stop_dedupe_m
+        is_dup = any(
+            existing["k"] == kind
+            and haversine_meters(lat, lng, existing["lat"], existing["lng"]) < threshold
+            for existing in deduped
+        )
+        if is_dup:
+            continue
+        deduped.append(
+            {
+                "k": kind,
+                "lat": round(lat, 6),
+                "lng": round(lng, 6),
+                "i": int(seg_idx),
+            }
+        )
+    return deduped
+
+
+def merge_traffic_controls(
+    primary: list[dict[str, Any]],
+    fallback_signals: list[dict[str, Any]],
+    *,
+    signal_dedupe_m: float = TRAFFIC_SIGNAL_DEDUPE_M,
+) -> list[dict[str, Any]]:
+    """Merge primary (Overpass) traffic controls with Valhalla node.traffic_signal fallbacks."""
+    merged: list[dict[str, Any]] = list(primary)
+    for sig in fallback_signals:
+        if not isinstance(sig, dict):
+            continue
+        lat = float(sig["lat"])
+        lng = float(sig["lng"])
+        is_dup = any(
+            item.get("k") == "signal"
+            and haversine_meters(lat, lng, float(item["lat"]), float(item["lng"])) < signal_dedupe_m
+            for item in merged
+        )
+        if is_dup:
+            continue
+        merged.append(
+            {
+                "k": "signal",
+                "lat": round(lat, 6),
+                "lng": round(lng, 6),
+                "i": int(sig["i"]),
+            }
+        )
+    merged.sort(key=lambda item: int(item.get("i", 0)))
+    return merged
+
+
+async def _query_overpass_traffic_controls(
+    points: list[tuple[float, float]],
+    timeout: float,
+) -> list[dict[str, Any]]:
+    if not points:
+        return []
+    coords_arg = ",".join(f"{lat:.5f},{lng:.5f}" for lat, lng in points)
+    query = (
+        f"[out:json][timeout:{max(5, int(math.ceil(timeout)))}];"
+        f'node["highway"~"^(stop|traffic_signals)$"](around:{TRAFFIC_CONTROL_AROUND_M},{coords_arg});'
+        "out body;"
+    )
+    headers = {"User-Agent": settings.USER_AGENT}
+    async with httpx.AsyncClient(timeout=timeout, headers=headers) as client:
+        for url in settings.OVERPASS_URLS:
+            try:
+                resp = await client.post(url, data={"data": query})
+                resp.raise_for_status()
+                data = resp.json()
+                elems = data.get("elements")
+                if isinstance(elems, list):
+                    return elems
+            except Exception as exc:
+                logger.debug("Overpass traffic controls mirror failed (%s): %s", url, exc)
+    return []
+
+
+async def fetch_traffic_controls_for_legs(
+    legs_coords: list[list[list[float]]],
+    timeout: float = 10.0,
+) -> list[list[dict[str, Any]]]:
+    """Fetch, filter, and dedupe stop signs and traffic lights for each decoded Valhalla leg."""
+    if not legs_coords:
+        return []
+
+    sem = asyncio.Semaphore(2)
+
+    async def _process_leg(leg_coords: list[list[float]]) -> list[dict[str, Any]]:
+        if len(leg_coords) < 2:
+            return []
+        sampled = _sample_polyline_points(leg_coords)
+        chunks = _chunk_sampled_points(sampled)
+        elements: list[dict[str, Any]] = []
+        async with sem:
+            for chunk in chunks:
+                chunk_elems = await _query_overpass_traffic_controls(chunk, timeout=timeout)
+                if chunk_elems:
+                    elements.extend(chunk_elems)
+        return filter_and_dedupe_traffic_controls(elements, leg_coords)
+
+    results = await asyncio.gather(
+        *[_process_leg(lc) for lc in legs_coords],
+        return_exceptions=True,
+    )
+    out: list[list[dict[str, Any]]] = []
+    for res in results:
+        if isinstance(res, list):
+            out.append(res)
+        else:
+            logger.debug("Traffic control fetch failed for leg: %s", res)
+            out.append([])
+    return out
