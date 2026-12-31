@@ -316,7 +316,7 @@ onUnmounted(() => {
       class="pull-indicator"
       :class="{ 'is-dragging': isDragging }"
       :style="{
-        transform: `translateY(${pullDistance - PULL_THRESHOLD}px)`,
+        height: `${pullDistance}px`,
         opacity: pullDistance > 8 || refreshing ? 1 : 0,
       }"
       aria-live="polite"
@@ -581,12 +581,11 @@ onUnmounted(() => {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  height: 56px;
+  height: 0;
   overflow: hidden;
-  margin-top: -56px;
-  margin-bottom: -16px;
+  margin-bottom: -24px;
   pointer-events: none;
-  transition: transform 220ms var(--ease), opacity 180ms var(--ease);
+  transition: height 220ms var(--ease), opacity 180ms var(--ease);
 }
 
 .pull-indicator.is-dragging {
