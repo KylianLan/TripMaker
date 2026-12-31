@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import type { Coordinates, TripStop, ValhallaManeuver } from '@/types'
+import type { Coordinates, LaneGuidanceItem, TripStop, ValhallaManeuver } from '@/types'
 
 export const useNavigationStore = defineStore('navigation', () => {
   const activeTripId = ref<number | null>(null)
@@ -17,6 +17,9 @@ export const useNavigationStore = defineStore('navigation', () => {
   const rerouting = ref(false)
   const arrivedStop = ref<TripStop | null>(null)
   const arrivedDestination = ref(false)
+  const currentSpeedKmh = ref(0)
+  const speedLimitKmh = ref<number | null>(null)
+  const activeLanes = ref<LaneGuidanceItem[]>([])
 
   function reset(): void {
     isNavigating.value = false
@@ -31,6 +34,9 @@ export const useNavigationStore = defineStore('navigation', () => {
     rerouting.value = false
     arrivedStop.value = null
     arrivedDestination.value = false
+    currentSpeedKmh.value = 0
+    speedLimitKmh.value = null
+    activeLanes.value = []
   }
 
   return {
@@ -48,6 +54,9 @@ export const useNavigationStore = defineStore('navigation', () => {
     rerouting,
     arrivedStop,
     arrivedDestination,
+    currentSpeedKmh,
+    speedLimitKmh,
+    activeLanes,
     reset,
   }
 })

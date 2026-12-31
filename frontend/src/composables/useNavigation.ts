@@ -19,6 +19,11 @@ import {
   haversineMeters,
   snapToPolyline,
 } from '@/utils/polyline'
+import {
+  computeLaneGuidance,
+  resolveSpeedLimitKmh,
+  type FlattenedEdgeAttr,
+} from '@/utils/laneGuidance'
 
 interface FlattenedManeuver extends ValhallaManeuver {
   globalBeginIndex: number
@@ -45,6 +50,7 @@ export function useNavigation() {
   const routeCoords = ref<[number, number][]>([])
   const cumDist = ref<number[]>([])
   const maneuvers = ref<FlattenedManeuver[]>([])
+  const edgeAttrs = ref<FlattenedEdgeAttr[]>([])
   const stops = ref<TripStop[]>([])
   const transportMode = ref<TransportMode>('car')
   const totalDistanceMeters = ref(0)
@@ -83,6 +89,7 @@ export function useNavigation() {
     const valhalla = parseValhalla(bundle.valhalla_response)
     const flatCoords: [number, number][] = []
     const flatManeuvers: FlattenedManeuver[] = []
+    const flatEdges: FlattenedEdgeAttr[] = []
 
     if (valhalla?.trip?.legs?.length) {
       const unitScale = valhalla.trip.units === 'miles' ? 1609.344 : 1000
@@ -98,6 +105,13 @@ export function useNavigation() {
             length: m.length * (unitScale / 1000),
             globalBeginIndex: offset + m.begin_shape_index,
             globalEndIndex: offset + m.end_shape_index,
+          })
+        }
+        for (const a of leg.tm_edge_attrs ?? []) {
+          flatEdges.push({
+            ...a,
+            globalBeginIndex: offset + a.b,
+            globalEndIndex: offset + a.e,
           })
         }
       }
@@ -119,6 +133,7 @@ export function useNavigation() {
     routeCoords.value = flatCoords
     cumDist.value = cumulativeDistances(flatCoords)
     maneuvers.value = flatManeuvers
+    edgeAttrs.value = flatEdges
     totalDistanceMeters.value =
       bundle.total_distance_meters || cumDist.value[cumDist.value.length - 1] || 0
     totalDurationSeconds.value = bundle.total_duration_seconds || 0
@@ -128,7 +143,50 @@ export function useNavigation() {
     if (flatManeuvers.length > 0) {
       navStore.currentManeuver = flatManeuvers[0]
       navStore.distanceToNextManeuver = Math.max(0, flatManeuvers[0].length * 1000)
+      const firstEdge = flatEdges[0] ?? null
+      navStore.speedLimitKmh = resolveSpeedLimitKmh(firstEdge, flatManeuvers[0], transportMode.value)
+      navStore.activeLanes = computeLaneGuidance(
+        firstEdge,
+        flatManeuvers[0],
+        navStore.distanceToNextManeuver,
+      )
     }
+  }
+
+  function findEdgeAtShapeIndex(shapeIndex: number): FlattenedEdgeAttr | null {
+    const attrs = edgeAttrs.value
+    if (attrs.length === 0) return null
+    let fallback: FlattenedEdgeAttr | null = null
+    for (const a of attrs) {
+      if (shapeIndex >= a.globalBeginIndex && shapeIndex <= a.globalEndIndex) {
+        return a
+      }
+      if (a.globalBeginIndex <= shapeIndex) {
+        fallback = a
+      } else {
+        break
+      }
+    }
+    return fallback ?? attrs[0]
+  }
+
+  function findLaneEdgeAhead(
+    shapeIndex: number,
+    maneuverBeginIndex: number,
+    fallbackEdge: FlattenedEdgeAttr | null,
+  ): FlattenedEdgeAttr | null {
+    const attrs = edgeAttrs.value
+    if (attrs.length === 0) return fallbackEdge
+    let candidate: FlattenedEdgeAttr | null = null
+    for (const a of attrs) {
+      if (a.globalEndIndex < shapeIndex) continue
+      if (a.globalBeginIndex > maneuverBeginIndex) break
+      const hasMultiLane = (Array.isArray(a.tl) && a.tl.length >= 2) || (a.lc != null && a.lc >= 2)
+      if (hasMultiLane) {
+        candidate = a
+      }
+    }
+    return candidate ?? fallbackEdge
   }
 
   function announce(text: string): void {
@@ -171,6 +229,10 @@ export function useNavigation() {
       lastSnapIndex,
     )
     lastSnapIndex = snap.index
+    navStore.currentSpeedKmh =
+      coords.speed != null && !Number.isNaN(coords.speed) && coords.speed >= 0
+        ? Math.round(coords.speed * 3.6)
+        : 0
 
     // Off-route detection (> 50m for 3 consecutive fixes)
     if (!navStore.isSimulating && snap.distanceMeters > 50) {
@@ -207,14 +269,16 @@ export function useNavigation() {
       }
       activeIdx = i
     }
-    const nextManeuver = maneuvers.value[activeIdx]
+    const nextManeuver = maneuvers.value[activeIdx] ?? null
+    const currentEdge = findEdgeAtShapeIndex(snap.index)
+    let distToMan = navStore.distanceToNextManeuver
     if (nextManeuver) {
       navStore.currentManeuver = nextManeuver
       const targetVertex = Math.min(
         nextManeuver.globalBeginIndex,
         cumDist.value.length - 1,
       )
-      const distToMan = Math.max(0, (cumDist.value[targetVertex] ?? 0) - traveledMeters)
+      distToMan = Math.max(0, (cumDist.value[targetVertex] ?? 0) - traveledMeters)
       navStore.distanceToNextManeuver = distToMan
 
       const thresholds = thresholdsForMode(transportMode.value)
@@ -235,6 +299,13 @@ export function useNavigation() {
         }
       }
     }
+
+    navStore.speedLimitKmh = resolveSpeedLimitKmh(currentEdge, nextManeuver, transportMode.value)
+    const laneEdge =
+      nextManeuver && distToMan <= 450
+        ? findLaneEdgeAhead(snap.index, nextManeuver.globalBeginIndex, currentEdge)
+        : currentEdge
+    navStore.activeLanes = computeLaneGuidance(laneEdge, nextManeuver, distToMan)
 
     // Check intermediate stop arrivals (< 40m)
     for (const stop of stops.value) {
@@ -304,12 +375,21 @@ export function useNavigation() {
     const lat = lat1 + (lat2 - lat1) * t
     const lng = lng1 + (lng2 - lng1) * t
     const heading = bearingDegrees(lat1, lng1, lat2, lng2)
+    const edge = findEdgeAtShapeIndex(idx)
+    const simSpeedMs =
+      transportMode.value === 'bike'
+        ? 5
+        : edge?.sl && edge.sl > 0
+          ? edge.sl / 3.6
+          : edge?.sp && edge.sp > 0
+            ? edge.sp / 3.6
+            : 14
 
     return {
       latitude: lat,
       longitude: lng,
       heading,
-      speed: transportMode.value === 'bike' ? 5 : 16,
+      speed: simSpeedMs,
       accuracy: 5,
       timestamp: Date.now(),
     }

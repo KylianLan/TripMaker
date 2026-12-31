@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from typing import Any
@@ -47,6 +48,88 @@ def _is_polygon_error(text: str) -> bool:
     lower = text.lower()
     keywords = ("exclude_polygon", "perimeter", "polygon", "ring")
     return any(k in lower for k in keywords)
+
+
+def _compact_trace_edges(edges: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Compact Valhalla trace_attributes edges and merge adjacent identical records."""
+    compacted: list[dict[str, Any]] = []
+    for edge in edges:
+        if not isinstance(edge, dict):
+            continue
+        b = edge.get("begin_shape_index")
+        e = edge.get("end_shape_index")
+        if b is None or e is None:
+            continue
+        sl = edge.get("speed_limit")
+        sp = edge.get("speed")
+        lc = edge.get("lane_count")
+        tl = edge.get("turn_lanes")
+
+        sl_val = int(round(float(sl))) if isinstance(sl, (int, float)) and sl > 0 else None
+        sp_val = int(round(float(sp))) if isinstance(sp, (int, float)) and sp > 0 else None
+        lc_val = int(lc) if isinstance(lc, (int, float)) and lc > 0 else None
+        tl_val = tl if isinstance(tl, list) and len(tl) > 0 else None
+
+        if (
+            compacted
+            and compacted[-1]["sl"] == sl_val
+            and compacted[-1]["sp"] == sp_val
+            and compacted[-1]["lc"] == lc_val
+            and compacted[-1]["tl"] == tl_val
+            and int(b) <= compacted[-1]["e"]
+        ):
+            compacted[-1]["e"] = max(compacted[-1]["e"], int(e))
+            continue
+
+        item: dict[str, Any] = {
+            "b": int(b),
+            "e": int(e),
+            "sl": sl_val,
+            "sp": sp_val,
+            "lc": lc_val,
+            "tl": tl_val,
+        }
+        compacted.append(item)
+    return compacted
+
+
+async def _fetch_leg_trace_attributes(
+    client: httpx.AsyncClient,
+    shape: str,
+    costing: str,
+) -> list[dict[str, Any]]:
+    """Best-effort fetch of per-edge speed_limit, speed, lane_count and turn_lanes."""
+    if not shape:
+        return []
+    url = f"{settings.VALHALLA_URL.rstrip('/')}/trace_attributes"
+    body: dict[str, Any] = {
+        "encoded_polyline": shape,
+        "shape_match": "walk_or_snap",
+        "costing": costing,
+        "filters": {
+            "attributes": [
+                "edge.speed_limit",
+                "edge.speed",
+                "edge.lane_count",
+                "edge.turn_lanes",
+                "edge.begin_shape_index",
+                "edge.end_shape_index",
+            ],
+            "action": "include",
+        },
+    }
+    try:
+        resp = await client.post(url, json=body, timeout=12.0)
+        if resp.status_code >= 400:
+            return []
+        payload = resp.json()
+        edges = payload.get("edges") if isinstance(payload, dict) else None
+        if not isinstance(edges, list):
+            return []
+        return _compact_trace_edges(edges)
+    except Exception as exc:
+        logger.debug("Valhalla trace_attributes skipped: %s", exc)
+        return []
 
 
 def parse_valhalla_response(data: dict[str, Any]) -> ValhallaRouteResult:
@@ -187,4 +270,26 @@ async def compute_route(
             status_code=502 if resp.status_code >= 500 else 422,
         )
 
-    return parse_valhalla_response(resp.json())
+    data = resp.json()
+    legs = (data.get("trip") or {}).get("legs") or []
+    if legs:
+        try:
+            async with httpx.AsyncClient(timeout=12.0, headers=headers) as trace_client:
+                attrs_results = await asyncio.gather(
+                    *[
+                        _fetch_leg_trace_attributes(
+                            trace_client,
+                            leg.get("shape") if isinstance(leg.get("shape"), str) else "",
+                            costing,
+                        )
+                        for leg in legs
+                    ],
+                    return_exceptions=True,
+                )
+            for leg, result in zip(legs, attrs_results):
+                if isinstance(result, list) and result:
+                    leg["tm_edge_attrs"] = result
+        except Exception as exc:
+            logger.debug("Valhalla trace_attributes batch failed: %s", exc)
+
+    return parse_valhalla_response(data)

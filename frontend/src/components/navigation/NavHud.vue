@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { LocateFixed, Pause, Play, Square, Volume2, VolumeX, X } from 'lucide-vue-next'
 import ManeuverIcon from './ManeuverIcon.vue'
+import LaneGuidanceBar from './LaneGuidanceBar.vue'
 import { useNavigationStore } from '@/stores/navigation'
 import { useSettingsStore } from '@/stores/settings'
 import { formatDistance, formatDuration, formatEta } from '@/utils/format'
@@ -33,29 +34,37 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
 <template>
   <!-- Top maneuver banner (Google Maps style) -->
   <header class="hud-top" :class="{ 'hud-light': !dark }">
-    <div class="maneuver-card">
-      <div class="maneuver-icon">
-        <ManeuverIcon :type="nav.currentManeuver?.type" :size="30" />
-      </div>
-      <div class="maneuver-body">
-        <div class="maneuver-dist tabular">
-          {{ formatDistance(nav.distanceToNextManeuver) }}
+    <div class="maneuver-stack">
+      <div class="maneuver-card" :class="{ 'has-lanes': nav.activeLanes.length >= 2 }">
+        <div class="maneuver-icon">
+          <ManeuverIcon :type="nav.currentManeuver?.type" :size="30" />
         </div>
-        <div class="maneuver-instruction">
-          {{
-            nav.currentManeuver?.instruction ||
-            (nav.currentManeuver?.street_names?.join(', ') || 'Suivez l’itinéraire')
-          }}
+        <div class="maneuver-body">
+          <div class="maneuver-dist tabular">
+            {{ formatDistance(nav.distanceToNextManeuver) }}
+          </div>
+          <div class="maneuver-instruction">
+            {{
+              nav.currentManeuver?.instruction ||
+              (nav.currentManeuver?.street_names?.join(', ') || 'Suivez l’itinéraire')
+            }}
+          </div>
         </div>
+        <button
+          type="button"
+          class="hud-close"
+          aria-label="Quitter le guidage"
+          @click="emit('stop')"
+        >
+          <X :size="20" :stroke-width="1.5" />
+        </button>
       </div>
-      <button
-        type="button"
-        class="hud-close"
-        aria-label="Quitter le guidage"
-        @click="emit('stop')"
-      >
-        <X :size="20" :stroke-width="1.5" />
-      </button>
+
+      <LaneGuidanceBar
+        v-if="nav.activeLanes.length >= 2"
+        :lanes="nav.activeLanes"
+        :dark="dark"
+      />
     </div>
 
     <div v-if="nav.offRoute || nav.rerouting" class="hud-alert">
@@ -65,14 +74,35 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
 
   <!-- Bottom stats & simulation bar (Google Maps style) -->
   <footer class="hud-bottom" :class="{ 'hud-light': !dark }">
-    <Transition name="slide-up">
-      <div v-if="showRecenter" class="recenter-row">
-        <button type="button" class="recenter-pill" @click="emit('recenter')">
+    <div class="hud-floating-row">
+      <div class="speed-cluster" aria-label="Vitesse actuelle et limitation">
+        <div
+          v-if="nav.speedLimitKmh !== null"
+          class="speed-limit-sign tabular"
+          :aria-label="`Limitation ${nav.speedLimitKmh} km/h`"
+        >
+          {{ nav.speedLimitKmh }}
+        </div>
+        <div
+          class="current-speed-badge"
+          :class="{
+            'is-over':
+              nav.speedLimitKmh !== null && nav.currentSpeedKmh > nav.speedLimitKmh + 3,
+          }"
+          :aria-label="`Vitesse actuelle ${nav.currentSpeedKmh} km/h`"
+        >
+          <span class="current-speed-val tabular">{{ nav.currentSpeedKmh }}</span>
+          <span class="current-speed-unit">km/h</span>
+        </div>
+      </div>
+
+      <Transition name="slide-up">
+        <button v-if="showRecenter" type="button" class="recenter-pill" @click="emit('recenter')">
           <LocateFixed :size="16" :stroke-width="1.75" />
           <span>Recentrer</span>
         </button>
-      </div>
-    </Transition>
+      </Transition>
+    </div>
 
     <div class="hud-panel">
       <div class="stats-row">
@@ -153,14 +183,20 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
   pointer-events: none;
 }
 
+.maneuver-stack {
+  max-width: 640px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
 .maneuver-card {
   pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 14px;
-  max-width: 640px;
   width: 100%;
-  margin: 0 auto;
   padding: 14px 16px;
   border-radius: 16px;
   background: #174532;
@@ -168,6 +204,11 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
   color: #f4f7f5;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
   transition: background-color 280ms var(--ease), color 280ms var(--ease);
+}
+
+.maneuver-card.has-lanes {
+  border-radius: 16px 16px 0 0;
+  box-shadow: none;
 }
 
 .hud-light .maneuver-card {
@@ -255,12 +296,81 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
   pointer-events: none;
 }
 
-.recenter-row {
+.hud-floating-row {
   max-width: 640px;
   width: 100%;
   margin: 0 auto 10px;
   display: flex;
-  justify-content: flex-end;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.speed-cluster {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.speed-limit-sign {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 4.5px solid #d93829;
+  color: #12110f;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  flex-shrink: 0;
+}
+
+.current-speed-badge {
+  min-width: 52px;
+  height: 48px;
+  padding: 0 10px;
+  border-radius: 14px;
+  background: var(--nav-card);
+  border: 1px solid var(--nav-border);
+  color: var(--nav-text);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+  transition: background-color 220ms var(--ease), border-color 220ms var(--ease), color 220ms var(--ease);
+}
+
+.hud-light .current-speed-badge {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+  box-shadow: 0 4px 14px rgba(31, 27, 22, 0.16);
+}
+
+.current-speed-badge.is-over {
+  background: #9e271d;
+  border-color: #d93829;
+  color: #ffffff;
+}
+
+.current-speed-val {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.current-speed-unit {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.1;
+  opacity: 0.78;
 }
 
 .recenter-pill {

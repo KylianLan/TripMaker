@@ -92,6 +92,80 @@ let hasFollowedOnce = false
 let isInTunnel = false
 let tunnelExitTimer: number | null = null
 let activeDark = props.dark
+let smoothedAutoZoom: number | null = null
+let manualZoomUntil = 0
+
+function computeSpeedAdaptiveZoom(speedMs?: number | null): number {
+  const kmh = speedMs != null && !Number.isNaN(speedMs) && speedMs >= 0 ? speedMs * 3.6 : 0
+  if (kmh <= 15) return 17.2
+  if (kmh <= 50) return 17.2 - ((kmh - 15) / 35) * (17.2 - 16.2)
+  if (kmh <= 80) return 16.2 - ((kmh - 50) / 30) * (16.2 - 15.4)
+  if (kmh <= 110) return 15.4 - ((kmh - 80) / 30) * (15.4 - 14.6)
+  if (kmh <= 130) return 14.6 - ((kmh - 110) / 20) * (14.6 - 14.0)
+  return 14.0
+}
+
+function scaleLineWidth(val: unknown, factor: number): unknown {
+  if (typeof val === 'number') return Number((val * factor).toFixed(2))
+  if (Array.isArray(val) && val.length >= 4 && val[0] === 'interpolate') {
+    const out: unknown[] = [val[0], val[1], val[2]]
+    for (let i = 3; i < val.length; i += 2) {
+      out.push(val[i])
+      if (i + 1 < val.length) {
+        out.push(scaleLineWidth(val[i + 1], factor))
+      }
+    }
+    return out
+  }
+  if (Array.isArray(val) && val[0] === 'step' && val.length >= 4) {
+    const out: unknown[] = [val[0], val[1], scaleLineWidth(val[2], factor)]
+    for (let i = 3; i < val.length; i += 2) {
+      out.push(val[i])
+      if (i + 1 < val.length) {
+        out.push(scaleLineWidth(val[i + 1], factor))
+      }
+    }
+    return out
+  }
+  if (val && typeof val === 'object' && 'stops' in (val as Record<string, unknown>)) {
+    const obj = val as Record<string, unknown>
+    if (Array.isArray(obj.stops)) {
+      return {
+        ...obj,
+        stops: obj.stops.map((s) =>
+          Array.isArray(s) && s.length === 2 && typeof s[1] === 'number'
+            ? [s[0], Number((s[1] * factor).toFixed(2))]
+            : s,
+        ),
+      }
+    }
+  }
+  return val
+}
+
+const ROAD_LAYER_INCLUDE =
+  /road|highway|street|motorway|trunk|primary|secondary|tertiary|minor|service|link|bridge|tunnel|transportation/i
+const ROAD_LAYER_EXCLUDE =
+  /^tm-|rail|ferry|boundary|admin|water|river|contour|aeroway|path|footway|cycleway/i
+
+function widenRoadLayers(m: MaplibreMap): void {
+  const factor = props.followUser ? 1.4 : 1.15
+  const layers = m.getStyle()?.layers ?? []
+  for (const layer of layers) {
+    if (layer.type !== 'line') continue
+    if (!ROAD_LAYER_INCLUDE.test(layer.id) || ROAD_LAYER_EXCLUDE.test(layer.id)) continue
+    try {
+      const current = m.getPaintProperty(layer.id, 'line-width')
+      if (current == null) continue
+      const scaled = scaleLineWidth(current, factor)
+      if (scaled !== current) {
+        m.setPaintProperty(layer.id, 'line-width', scaled as never)
+      }
+    } catch {
+      // Ignore layers whose expressions cannot be scaled cleanly
+    }
+  }
+}
 
 function extractLineCoords(): [number, number][] {
   if (props.routeCoords && props.routeCoords.length > 0) return props.routeCoords
@@ -140,7 +214,11 @@ function updateRouteLayer(): void {
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
         'line-color': props.dark ? '#12110f' : '#fdfbf7',
-        'line-width': props.dark ? 9 : 8,
+        'line-width': props.followUser
+          ? ['interpolate', ['linear'], ['zoom'], 10, 9, 14, 15, 17, 22]
+          : props.dark
+            ? 9
+            : 8,
         'line-opacity': 0.9,
       },
     })
@@ -151,7 +229,11 @@ function updateRouteLayer(): void {
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
         'line-color': props.dark ? '#4fb384' : '#1f5c43',
-        'line-width': props.dark ? 5 : 4,
+        'line-width': props.followUser
+          ? ['interpolate', ['linear'], ['zoom'], 10, 5.5, 14, 10, 17, 15]
+          : props.dark
+            ? 5
+            : 4,
       },
     })
   }
@@ -436,11 +518,15 @@ function updateUserPuck(): void {
     const isMoving = speed != null && !Number.isNaN(speed) && speed >= 1.2
     const nextBearing =
       isMoving && heading != null && !Number.isNaN(heading) ? heading : map.getBearing()
+    const targetZoom = computeSpeedAdaptiveZoom(speed)
+    smoothedAutoZoom =
+      smoothedAutoZoom == null ? targetZoom : smoothedAutoZoom * 0.75 + targetZoom * 0.25
+    const nextZoom = Date.now() >= manualZoomUntil ? smoothedAutoZoom : map.getZoom()
     map.easeTo({
       center: [longitude, latitude],
       bearing: nextBearing,
       pitch: props.dark ? 45 : 0,
-      zoom: hasFollowedOnce ? map.getZoom() : Math.max(map.getZoom(), 15.2),
+      zoom: hasFollowedOnce ? nextZoom : targetZoom,
       duration: 450,
     })
     hasFollowedOnce = true
@@ -456,23 +542,28 @@ function updateUserPuck(): void {
 }
 
 function zoomIn(): void {
+  manualZoomUntil = Date.now() + 12000
   map?.zoomIn()
 }
 
 function zoomOut(): void {
+  manualZoomUntil = Date.now() + 12000
   map?.zoomOut()
 }
 
 async function recenter(): Promise<void> {
   if (!map) return
+  manualZoomUntil = 0
   if (effectivePosition.value) {
-    const { latitude, longitude, heading } = effectivePosition.value
+    const { latitude, longitude, heading, speed } = effectivePosition.value
     following.value = props.followUser
     if (props.followUser) {
       hasFollowedOnce = true
+      const targetZoom = computeSpeedAdaptiveZoom(speed)
+      smoothedAutoZoom = targetZoom
       map.flyTo({
         center: [longitude, latitude],
-        zoom: Math.max(map.getZoom(), 15.2),
+        zoom: targetZoom,
         bearing: heading != null && !Number.isNaN(heading) ? heading : map.getBearing(),
         pitch: props.dark ? 45 : 0,
         duration: 600,
@@ -495,9 +586,15 @@ async function recenter(): Promise<void> {
     hasCenteredOnUser = true
     following.value = props.followUser
     updateUserPuck()
+    const targetZoom = props.followUser
+      ? computeSpeedAdaptiveZoom(coords.speed)
+      : Math.max(map.getZoom(), 14)
+    if (props.followUser) {
+      smoothedAutoZoom = targetZoom
+    }
     map.flyTo({
       center: [coords.longitude, coords.latitude],
-      zoom: Math.max(map.getZoom(), props.followUser ? 15.2 : 14),
+      zoom: targetZoom,
       duration: 600,
     })
   } catch (err) {
@@ -548,6 +645,12 @@ async function initMap(): Promise<void> {
     }
   })
 
+  map.on('zoomstart', (e) => {
+    if (e.originalEvent) {
+      manualZoomUntil = Date.now() + 12000
+    }
+  })
+
   map.on('rotate', () => {
     mapBearing.value = map?.getBearing() ?? 0
     updateUserCone()
@@ -555,6 +658,7 @@ async function initMap(): Promise<void> {
 
   map.on('load', () => {
     mapReady.value = true
+    if (map) widenRoadLayers(map)
     updateRouteLayer()
     updateAvoidZonesLayer()
     updateDraftPolygon()
@@ -620,6 +724,7 @@ watch(
     if (!map) return
     map.once('style.load', () => {
       mapReady.value = true
+      if (map) widenRoadLayers(map)
       updateRouteLayer()
       updateAvoidZonesLayer()
       updateDraftPolygon()

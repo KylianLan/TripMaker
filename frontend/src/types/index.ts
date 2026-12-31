@@ -316,9 +316,34 @@ export interface ValhallaManeuver {
   roundabout_exit_count?: number
 }
 
+export type LaneDirection =
+  | 'left'
+  | 'slight_left'
+  | 'straight'
+  | 'slight_right'
+  | 'right'
+  | 'uturn_left'
+  | 'uturn_right'
+
+export interface LaneGuidanceItem {
+  directions: LaneDirection[]
+  activeDirection: LaneDirection | null
+  active: boolean
+}
+
+export interface ValhallaEdgeAttr {
+  b: number
+  e: number
+  sl?: number | null
+  sp?: number | null
+  lc?: number | null
+  tl?: unknown[] | null
+}
+
 export interface ValhallaLeg {
   shape: string
   maneuvers: ValhallaManeuver[]
+  tm_edge_attrs?: ValhallaEdgeAttr[]
   summary?: {
     length: number
     time: number
