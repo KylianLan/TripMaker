@@ -1,15 +1,25 @@
 <script setup lang="ts">
-import { Pause, Play, Square, Volume2, VolumeX, X } from 'lucide-vue-next'
+import { LocateFixed, Pause, Play, Square, Volume2, VolumeX, X } from 'lucide-vue-next'
 import ManeuverIcon from './ManeuverIcon.vue'
 import { useNavigationStore } from '@/stores/navigation'
 import { useSettingsStore } from '@/stores/settings'
 import { formatDistance, formatDuration, formatEta } from '@/utils/format'
+
+withDefaults(
+  defineProps<{
+    showRecenter?: boolean
+  }>(),
+  {
+    showRecenter: false,
+  },
+)
 
 const emit = defineEmits<{
   startSim: []
   togglePause: []
   setSpeed: [speed: 1 | 5 | 10]
   stop: []
+  recenter: []
 }>()
 
 const nav = useNavigationStore()
@@ -53,6 +63,15 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
 
   <!-- Bottom stats & simulation bar -->
   <footer class="hud-bottom">
+    <Transition name="slide-up">
+      <div v-if="showRecenter" class="recenter-row">
+        <button type="button" class="recenter-pill" @click="emit('recenter')">
+          <LocateFixed :size="16" :stroke-width="1.75" />
+          <span>Recentrer</span>
+        </button>
+      </div>
+    </Transition>
+
     <div class="hud-panel">
       <div class="stats-row">
         <div class="stat">
@@ -221,6 +240,41 @@ const speeds: (1 | 5 | 10)[] = [1, 5, 10]
   z-index: 20;
   padding: 0 12px calc(12px + var(--safe-bottom));
   pointer-events: none;
+}
+
+.recenter-row {
+  max-width: 640px;
+  width: 100%;
+  margin: 0 auto 10px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.recenter-pill {
+  pointer-events: auto;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--nav-card);
+  border: 1px solid rgba(79, 179, 132, 0.45);
+  color: var(--nav-accent);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+}
+
+.recenter-pill:active {
+  background: var(--nav-raised);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .recenter-pill:hover {
+    background: var(--nav-raised);
+  }
 }
 
 .hud-panel {

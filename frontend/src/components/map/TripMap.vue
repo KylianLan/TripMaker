@@ -55,6 +55,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   mapClick: [lngLat: [number, number]]
   stopClick: [stop: TripStop]
+  followingChange: [following: boolean]
 }>()
 
 const containerRef = ref<HTMLDivElement | null>(null)
@@ -461,6 +462,9 @@ async function recenter(): Promise<void> {
 
 function fitToContent(force = false): void {
   if (!map || (!force && hasFittedInitial)) return
+  if (force) {
+    following.value = false
+  }
   const points: [number, number][] = [...extractLineCoords()]
   for (const s of props.stops ?? []) {
     points.push([s.longitude, s.latitude])
@@ -533,6 +537,9 @@ watch(() => props.avoidZones, () => updateAvoidZonesLayer(), { deep: true })
 watch(() => [props.draftVertices, props.draftColor], () => updateDraftPolygon(), { deep: true })
 watch(effectivePosition, () => updateUserPuck(), { deep: true })
 watch(() => compass.heading.value, () => updateUserCone())
+watch(following, (val) => {
+  emit('followingChange', val)
+}, { immediate: true })
 watch(() => props.followUser, (val) => {
   following.value = val
 })

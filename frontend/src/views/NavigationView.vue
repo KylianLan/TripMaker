@@ -24,6 +24,8 @@ const settings = useSettingsStore()
 const navigation = useNavigation()
 const { getOfflineTrip, readTilesBuffer } = useOfflineSync()
 
+const mapRef = ref<InstanceType<typeof TripMap> | null>(null)
+const isFollowing = ref(true)
 const bundle = ref<NavigationBundle | null>(null)
 const offlineTilesBuffer = ref<ArrayBuffer | null>(null)
 const loading = ref(true)
@@ -112,6 +114,7 @@ onUnmounted(() => {
       </div>
       <template v-else-if="bundle">
         <TripMap
+          ref="mapRef"
           height="100%"
           :dark="true"
           :route-coords="navigation.routeCoords.value"
@@ -121,6 +124,7 @@ onUnmounted(() => {
           :offline-source-key="`nav-${bundle.trip_id}`"
           :user-position="navStore.currentPosition"
           :follow-user="true"
+          @following-change="isFollowing = $event"
         />
 
         <div v-if="navigation.gpsError.value && !navStore.isSimulating" class="gps-banner">
@@ -128,10 +132,12 @@ onUnmounted(() => {
         </div>
 
         <NavHud
+          :show-recenter="!isFollowing"
           @start-sim="navigation.startSimulation"
           @toggle-pause="navigation.togglePause"
           @set-speed="navigation.setSpeed"
           @stop="handleStop"
+          @recenter="mapRef?.recenter()"
         />
       </template>
 
