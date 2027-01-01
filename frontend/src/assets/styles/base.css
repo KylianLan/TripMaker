@@ -227,25 +227,25 @@ input[type='range']::-moz-range-thumb {
 .chip-accent {
   background: var(--accent-soft);
   color: var(--accent);
-  border-color: rgba(31, 92, 67, 0.16);
+  border-color: var(--accent-border);
 }
 
 .chip-danger {
   background: var(--danger-soft);
   color: var(--danger);
-  border-color: rgba(184, 50, 39, 0.18);
+  border-color: var(--danger-border);
 }
 
 .chip-warning {
   background: var(--warning-soft);
   color: var(--warning);
-  border-color: rgba(154, 99, 17, 0.18);
+  border-color: var(--warning-border);
 }
 
 .chip-success {
   background: var(--success-soft);
   color: var(--success);
-  border-color: rgba(31, 110, 67, 0.18);
+  border-color: var(--success-border);
 }
 
 .banner {
@@ -262,25 +262,25 @@ input[type='range']::-moz-range-thumb {
 .banner-warning {
   background: var(--warning-soft);
   color: var(--warning);
-  border-color: rgba(154, 99, 17, 0.22);
+  border-color: var(--warning-border);
 }
 
 .banner-danger {
   background: var(--danger-soft);
   color: var(--danger);
-  border-color: rgba(184, 50, 39, 0.22);
+  border-color: var(--danger-border);
 }
 
 .banner-info {
   background: var(--info-soft);
   color: var(--info);
-  border-color: rgba(45, 90, 123, 0.2);
+  border-color: var(--info-border);
 }
 
 .banner-success {
   background: var(--success-soft);
   color: var(--success);
-  border-color: rgba(31, 110, 67, 0.2);
+  border-color: var(--success-border);
 }
 
 .divider {
@@ -425,7 +425,7 @@ input[type='range']::-moz-range-thumb {
 .maplibregl-ctrl-attrib {
   font-size: 10px !important;
   background: rgba(253, 251, 247, 0.78) !important;
-  color: var(--text-secondary) !important;
+  color: #5e554a !important;
 }
 
 .maplibregl-popup-content {

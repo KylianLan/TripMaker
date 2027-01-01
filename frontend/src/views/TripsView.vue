@@ -387,9 +387,12 @@ onUnmounted(() => {
             </h3>
             <p class="job-meta mono">
               <span v-if="isLoopJob(job)">Boucle · </span>
-              {{ Math.round(job.max_distance_km) }} km
+              <template v-if="job.max_distance_km != null && job.max_distance_km > 0">
+                {{ Math.round(job.max_distance_km) }} km
+              </template>
               <template v-if="job.max_duration_minutes != null">
-                · {{ formatDurationMinutes(job.max_duration_minutes) }}
+                <template v-if="job.max_distance_km != null && job.max_distance_km > 0"> · </template>
+                {{ formatDurationMinutes(job.max_duration_minutes) }}
               </template>
             </p>
           </div>

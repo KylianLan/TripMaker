@@ -395,7 +395,7 @@ onUnmounted(() => {
   window.removeEventListener('online', handleOnlineState)
   window.removeEventListener('offline', handleOnlineState)
   liveReports.stopPolling()
-  setSystemBarsDark(false)
+  setSystemBarsDark(settings.isDarkTheme)
   void gps.clearWatch()
   void navigation.stop()
   void setKeepScreenOn(false)

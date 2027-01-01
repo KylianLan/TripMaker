@@ -129,7 +129,7 @@ withDefaults(
 .btn-danger {
   background: var(--danger-soft);
   color: var(--danger);
-  border-color: rgba(184, 50, 39, 0.22);
+  border-color: var(--danger-border);
 }
 
 .btn-danger:active:not(:disabled) {

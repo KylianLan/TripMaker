@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Compass, Map, Menu, Radio, User, Users, X } from 'lucide-vue-next'
+import { ArrowLeft, Compass, Map, Menu, Radio, Settings, User, Users, X } from 'lucide-vue-next'
 import BrandLogo from '@/components/common/BrandLogo.vue'
 import { useFriendsStore } from '@/stores/friends'
 import { useLiveStore } from '@/stores/live'
@@ -70,6 +70,7 @@ const tabs = computed(() => [
   { name: 'generate', to: '/generate', label: 'Générer', icon: Compass, badge: 0 },
   { name: 'friends', to: '/friends', label: 'Amis', icon: Users, badge: pendingFriendsCount.value },
   { name: 'profile', to: '/profile', label: 'Profil', icon: User, badge: 0 },
+  { name: 'settings', to: '/settings', label: 'Paramètres', icon: Settings, badge: 0 },
 ])
 
 function isActive(tabName: string): boolean {
@@ -374,7 +375,7 @@ function goBack(): void {
 .drawer-link.active {
   background: var(--accent-soft);
   color: var(--accent);
-  border-color: rgba(31, 92, 67, 0.16);
+  border-color: var(--accent-border);
 }
 
 .drawer-badge {
@@ -464,7 +465,7 @@ function goBack(): void {
   .rail-link.active {
     background: var(--accent-soft);
     color: var(--accent);
-    border-color: rgba(31, 92, 67, 0.16);
+    border-color: var(--accent-border);
   }
 
   .nav-badge {

@@ -7,6 +7,27 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#f7f4ee" />
+    <script>
+      ;(function () {
+        try {
+          var mode = localStorage.getItem('tm_theme_mode')
+          if (mode !== 'light' && mode !== 'dark' && mode !== 'system') {
+            mode = 'system'
+          }
+          var dark =
+            mode === 'dark' ||
+            (mode === 'system' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches)
+          var resolved = dark ? 'dark' : 'light'
+          document.documentElement.dataset.theme = resolved
+          var meta = document.querySelector('meta[name="theme-color"]')
+          if (meta) meta.setAttribute('content', dark ? '#12110f' : '#f7f4ee')
+        } catch (e) {
+          // ignore storage errors
+        }
+      })()
+    </script>
     <meta name="description" content="Générateur, partage et guidage de mini roadtrips en voiture, moto ou vélo." />
     <title>TripMaker</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />

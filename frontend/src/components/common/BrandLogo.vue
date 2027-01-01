@@ -26,11 +26,11 @@ withDefaults(
         width="32"
         height="32"
         rx="8"
-        :fill="tone === 'dark' ? '#4fb384' : '#1f5c43'"
+        :fill="tone === 'dark' ? '#4fb384' : 'var(--accent)'"
       />
       <path
         d="M9 22.5C9 19.5 13 18.5 16 16C19 13.5 23 12.5 23 9.5"
-        :stroke="tone === 'dark' ? '#12110f' : '#fdfbf7'"
+        :stroke="tone === 'dark' ? '#12110f' : 'var(--accent-text)'"
         stroke-width="2"
         stroke-linecap="round"
       />
@@ -38,14 +38,14 @@ withDefaults(
         cx="9"
         cy="22.5"
         r="2.6"
-        :fill="tone === 'dark' ? '#12110f' : '#fdfbf7'"
+        :fill="tone === 'dark' ? '#12110f' : 'var(--accent-text)'"
       />
       <circle
         cx="23"
         cy="9.5"
         r="2.6"
-        :fill="tone === 'dark' ? '#1c1a18' : '#f7f4ee'"
-        :stroke="tone === 'dark' ? '#12110f' : '#fdfbf7'"
+        :fill="tone === 'dark' ? '#1c1a18' : 'var(--bg)'"
+        :stroke="tone === 'dark' ? '#12110f' : 'var(--accent-text)'"
         stroke-width="1.2"
       />
     </svg>
