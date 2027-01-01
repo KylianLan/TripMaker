@@ -27,7 +27,7 @@ import type {
 } from '@/types'
 
 const NAV_FOLLOW_PITCH = 50
-const GAME_FOLLOW_PITCH = 58
+const GAME_FOLLOW_PITCH = 42
 const DETAIL_CENTER_PITCH = 40
 
 const REPORT_META: Record<LiveReportCategory, { label: string; color: string; svg: string }> = {
