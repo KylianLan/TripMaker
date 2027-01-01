@@ -110,6 +110,26 @@ onUnmounted(() => {
 }
 
 .modal-dark .modal-panel {
+  --bg: var(--nav-bg);
+  --surface: var(--nav-card);
+  --surface-raised: var(--nav-raised);
+  --surface-active: var(--nav-active);
+  --text: var(--nav-text);
+  --text-secondary: var(--nav-secondary);
+  --text-muted: var(--nav-muted);
+  --border: var(--nav-border);
+  --border-strong: rgba(239, 233, 222, 0.22);
+  --accent: var(--nav-accent);
+  --accent-hover: #3ea073;
+  --accent-soft: var(--nav-accent-soft);
+  --accent-text: var(--nav-bg);
+  --danger: var(--nav-danger);
+  --danger-soft: rgba(224, 97, 85, 0.14);
+  --danger-hover: rgba(224, 97, 85, 0.24);
+  --warning: var(--nav-warning);
+  --warning-soft: rgba(212, 150, 58, 0.16);
+  --switch-thumb: var(--nav-text);
+  --switch-thumb-on: var(--nav-bg);
   background: var(--nav-card);
   border-color: var(--nav-border);
   color: var(--nav-text);

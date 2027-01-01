@@ -31,7 +31,7 @@ async function handleVerify(): Promise<void> {
   try {
     await auth.verifyEmail(parsed.data.token)
     verified.value = true
-    settings.notify('Adresse e-mail confirmée.', 'success')
+    settings.notify('Adresse e-mail confirmée', 'success')
     if (auth.isAuthenticated) {
       setTimeout(() => void router.replace('/'), 600)
     } else {
@@ -47,7 +47,7 @@ async function handleResend(): Promise<void> {
   error.value = null
   try {
     await auth.resendVerification()
-    settings.notify('Un nouveau courriel de validation a été envoyé.', 'success')
+    settings.notify('Un nouveau courriel de validation a été envoyé', 'success')
   } catch (err) {
     error.value = extractApiError(err, 'Impossible de renvoyer le courriel.').message
   } finally {
@@ -65,10 +65,10 @@ async function handleCheckStatus(): Promise<void> {
     }
     await auth.fetchMe()
     if (auth.isVerified) {
-      settings.notify('Compte actif.', 'success')
+      settings.notify('Compte actif', 'success')
       void router.replace('/')
     } else {
-      settings.notify('Adresse e-mail toujours en attente de validation.', 'info')
+      settings.notify('Adresse e-mail toujours en attente de validation', 'info')
     }
   } catch (err) {
     error.value = extractApiError(err, 'Vérification impossible.').message

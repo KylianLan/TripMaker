@@ -62,5 +62,5 @@ const iconComponent = computed(() => {
 </script>
 
 <template>
-  <component :is="iconComponent" :size="size" :stroke-width="1.75" />
+  <component :is="iconComponent" :size="size" :stroke-width="1.5" />
 </template>

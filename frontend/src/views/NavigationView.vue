@@ -114,7 +114,7 @@ async function init(): Promise<void> {
     }
 
     if (!loaded) {
-      settings.notify('Données de guidage indisponibles pour ce voyage.', 'danger')
+      settings.notify('Données de guidage indisponibles pour ce voyage', 'danger')
       void router.replace(`/trips/${tripId.value}`)
       return
     }
@@ -138,10 +138,10 @@ async function handleCompleteTrip(): Promise<void> {
   try {
     await tripsStore.completeTrip(tripId.value)
     await navigation.stop()
-    settings.notify('Voyage terminé. Il apparaîtra dans vos souvenirs dans 1 mois.', 'success', 5000)
+    settings.notify('Voyage terminé, il apparaîtra dans vos souvenirs dans 1 mois', 'success', 5000)
     void router.replace('/')
   } catch {
-    settings.notify('Impossible de marquer le voyage comme terminé hors-ligne.', 'warning')
+    settings.notify('Impossible de marquer le voyage comme terminé hors-ligne', 'warning')
   } finally {
     completing.value = false
   }
@@ -237,7 +237,7 @@ onUnmounted(() => {
           Souhaitez-vous marquer ce voyage comme terminé ?
         </p>
         <template #footer>
-          <AppButton variant="nav" @click="handleStop">
+          <AppButton :variant="isDarkMode ? 'nav' : 'secondary'" @click="handleStop">
             Quitter
           </AppButton>
           <AppButton variant="primary" :loading="completing" @click="handleCompleteTrip">
@@ -287,11 +287,19 @@ onUnmounted(() => {
   z-index: 20;
   padding: 12px;
   border-radius: var(--radius-control);
-  background: rgba(28, 26, 24, 0.94);
+  background: var(--nav-card);
   border: 1px solid rgba(212, 150, 58, 0.45);
   color: var(--nav-warning);
   font-size: 13px;
   text-align: center;
+  box-shadow: var(--shadow-hud-dark);
+}
+
+.nav-screen-light .gps-banner {
+  background: var(--warning-soft);
+  border-color: rgba(154, 99, 17, 0.24);
+  color: var(--warning);
+  box-shadow: var(--shadow-hud-light);
 }
 
 .arrival-body {
@@ -303,12 +311,12 @@ onUnmounted(() => {
 .arrival-cat {
   font-size: 12px;
   font-weight: 500;
-  color: var(--nav-accent);
+  color: var(--accent);
 }
 
 .arrival-story {
   font-size: 14px;
   line-height: 1.5;
-  color: var(--nav-secondary);
+  color: var(--text-secondary);
 }
 </style>

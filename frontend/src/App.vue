@@ -123,10 +123,10 @@ async function handleDeepLinkUrl(rawUrl: string): Promise<void> {
       setStoredToken(token)
       try {
         await auth.fetchMe()
-        settings.notify('Connexion réussie.', 'success')
+        settings.notify('Connexion réussie', 'success')
         await router.replace('/')
       } catch {
-        settings.notify('Jeton de connexion invalide.', 'danger')
+        settings.notify('Jeton de connexion invalide', 'danger')
       }
     }
   } catch {
