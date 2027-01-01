@@ -138,3 +138,62 @@ async def test_compute_route_falls_back_to_osrm_when_valhalla_fails():
 
     edge_attrs = result.raw_response["trip"]["legs"][0]["tm_edge_attrs"]
     assert any(a.get("tl") and len(a["tl"]) == 2 for a in edge_attrs)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status_code", [403, 404, 408, 429, 502])
+async def test_compute_route_falls_back_to_osrm_on_http_status(status_code: int):
+    step1_geom = encode_polyline6([[3.087, 45.777], [3.120, 45.790]])
+    osrm_payload = {
+        "code": "Ok",
+        "routes": [
+            {
+                "distance": 1500.0,
+                "duration": 180.0,
+                "legs": [
+                    {
+                        "distance": 1500.0,
+                        "duration": 180.0,
+                        "steps": [
+                            {
+                                "name": "Avenue Centrale",
+                                "distance": 1500.0,
+                                "duration": 180.0,
+                                "geometry": step1_geom,
+                                "maneuver": {"type": "depart", "modifier": "straight"},
+                                "intersections": [],
+                            }
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+
+    mock_valhalla_resp = MagicMock()
+    mock_valhalla_resp.status_code = status_code
+    mock_valhalla_resp.text = f"HTTP {status_code}"
+
+    mock_osrm_resp = MagicMock()
+    mock_osrm_resp.status_code = 200
+    mock_osrm_resp.json.return_value = osrm_payload
+
+    mock_client = AsyncMock()
+    mock_client.post.return_value = mock_valhalla_resp
+    mock_client.get.return_value = mock_osrm_resp
+    mock_cm = AsyncMock()
+    mock_cm.__aenter__.return_value = mock_client
+    mock_cm.__aexit__.return_value = False
+
+    with (
+        patch("app.services.valhalla_service.httpx.AsyncClient", return_value=mock_cm),
+        patch(
+            "app.services.valhalla_service.fetch_traffic_controls_for_legs",
+            new=AsyncMock(return_value=[[]]),
+        ),
+    ):
+        result = await compute_route([(45.777, 3.087), (45.790, 3.120)], "car")
+
+    mock_client.get.assert_awaited_once()
+    assert result.total_distance_meters == 1500
+    assert result.total_duration_seconds == 180

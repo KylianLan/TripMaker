@@ -532,6 +532,9 @@ async def _compute_route_osrm_fallback(
     }
 
 
+VALHALLA_FALLBACK_STATUS_CODES = {403, 404, 408, 429}
+
+
 async def compute_route(
     waypoints: list[tuple[float, float]],
     transport_mode: str,
@@ -612,7 +615,7 @@ async def compute_route(
         )
         return parse_valhalla_response(osrm_data)
 
-    if resp.status_code >= 500 or resp.status_code == 429:
+    if resp.status_code >= 500 or resp.status_code in VALHALLA_FALLBACK_STATUS_CODES:
         logger.warning(
             "Valhalla returned HTTP %s, switching to OSRM fallback",
             resp.status_code,
