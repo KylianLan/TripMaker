@@ -134,6 +134,8 @@ const activeFollowPitch = computed(() =>
   props.pitch3d ? (props.variant === 'game' ? GAME_FOLLOW_PITCH : NAV_FOLLOW_PITCH) : 0,
 )
 
+const useArrowMarker = computed(() => props.variant === 'game' || props.followUser)
+
 let map: MaplibreMap | null = null
 let cleanupStyle: (() => void) | null = null
 let stopMarkers: Marker[] = []
@@ -907,7 +909,7 @@ function updateUserCone(): void {
   const cone = userMarker.getElement().querySelector('.tm-user-cone') as HTMLElement | null
   if (!cone) return
   const effHeading = resolveEffectiveHeading(effectivePosition.value)
-  if (props.variant === 'game') {
+  if (useArrowMarker.value) {
     cone.style.display = 'flex'
     cone.style.transform = ''
     userMarker.setRotation(effHeading ?? map.getBearing())
@@ -983,7 +985,7 @@ function updateUserPuck(): void {
   const { latitude, longitude, speed } = pos
   if (!userMarker) {
     const el = document.createElement('div')
-    if (props.variant === 'game') {
+    if (useArrowMarker.value) {
       el.className = 'tm-user-puck tm-user-puck-game'
       el.innerHTML =
         '<div class="tm-user-cone tm-user-cone-game"><svg class="tm-game-arrow" width="46" height="46" viewBox="0 0 44 44" aria-hidden="true"><polygon points="22,31 7,39 7,34 22,26" fill="#2c2721" stroke="#0f0d0a" stroke-width="1.2" stroke-linejoin="round"/><polygon points="22,31 37,39 37,34 22,26" fill="#0f0d0a" stroke="#0f0d0a" stroke-width="1.2" stroke-linejoin="round"/><polygon points="22,3 37,34 22,26" fill="#1f1b16" stroke="#fdfbf7" stroke-width="1.8" stroke-linejoin="round"/><polygon points="22,3 7,34 22,26" fill="#4a443c" stroke="#fdfbf7" stroke-width="1.8" stroke-linejoin="round"/><line x1="22" y1="4.5" x2="22" y2="25.5" stroke="rgba(253,251,247,0.38)" stroke-width="1.2" stroke-linecap="round"/></svg></div>'
