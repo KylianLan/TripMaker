@@ -3,6 +3,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   AlertCircle,
+  Bike,
+  Car,
   Check,
   Compass,
   History,
@@ -23,9 +25,10 @@ import { useOfflineSync } from '@/composables/useOfflineSync'
 import { useOfflineStore } from '@/stores/offline'
 import { useSettingsStore } from '@/stores/settings'
 import { useTripsStore } from '@/stores/trips'
-import type { GenerationJobItem, TripSummary } from '@/types'
+import type { GenerationJobItem, TransportMode, TripSummary, TripTheme } from '@/types'
 import { extractApiError } from '@/utils/errors'
 import {
+  TRIP_THEMES,
   formatDistance,
   formatDuration,
   formatDurationMinutes,
@@ -59,6 +62,56 @@ let unmounted = false
 
 const displayedTrips = computed(() =>
   tripsStore.isOfflineMode ? offlineTrips.value : tripsStore.trips,
+)
+
+// Trip filters state
+const filtersOpen = ref(false)
+const selectedTransportModes = ref<TransportMode[]>([])
+const selectedThemes = ref<TripTheme[]>([])
+
+const TRANSPORT_OPTIONS: { value: TransportMode; label: string }[] = [
+  { value: 'car', label: 'Voiture' },
+  { value: 'motorcycle', label: 'Moto' },
+  { value: 'bike', label: 'Vélo' },
+]
+
+function toggleTransportMode(mode: TransportMode): void {
+  if (selectedTransportModes.value.includes(mode)) {
+    selectedTransportModes.value = selectedTransportModes.value.filter((m) => m !== mode)
+  } else {
+    selectedTransportModes.value = [...selectedTransportModes.value, mode]
+  }
+}
+
+function toggleTheme(theme: TripTheme): void {
+  if (selectedThemes.value.includes(theme)) {
+    selectedThemes.value = selectedThemes.value.filter((t) => t !== theme)
+  } else {
+    selectedThemes.value = [...selectedThemes.value, theme]
+  }
+}
+
+function resetFilters(): void {
+  selectedTransportModes.value = []
+  selectedThemes.value = []
+}
+
+const activeFilterCount = computed(
+  () => selectedTransportModes.value.length + selectedThemes.value.length,
+)
+
+const hasActiveFilters = computed(() => activeFilterCount.value > 0)
+
+const filteredTrips = computed(() =>
+  displayedTrips.value.filter((trip) => {
+    const matchesTransport =
+      selectedTransportModes.value.length === 0 ||
+      selectedTransportModes.value.includes(trip.transport_mode)
+    const matchesTheme =
+      selectedThemes.value.length === 0 ||
+      selectedThemes.value.some((t) => trip.themes?.includes(t))
+    return matchesTransport && matchesTheme
+  }),
 )
 
 const activeJobs = computed(() =>
@@ -508,6 +561,19 @@ onUnmounted(() => {
             Souvenirs passés
           </RouterLink>
           <button
+            v-if="displayedTrips.length > 0"
+            type="button"
+            class="filter-toggle-btn"
+            :class="{ active: filtersOpen || hasActiveFilters }"
+            aria-label="Filtrer les voyages"
+            title="Filtrer les voyages"
+            :aria-expanded="filtersOpen"
+            @click="filtersOpen = !filtersOpen"
+          >
+            <SlidersHorizontal :size="16" :stroke-width="1.5" />
+            <span v-if="hasActiveFilters" class="filter-badge mono">{{ activeFilterCount }}</span>
+          </button>
+          <button
             type="button"
             class="refresh-btn"
             aria-label="Actualiser les voyages"
@@ -517,6 +583,77 @@ onUnmounted(() => {
           >
             <RefreshCw :size="16" :stroke-width="1.5" :class="{ spin: refreshing }" />
           </button>
+        </div>
+      </div>
+
+      <div v-if="filtersOpen && displayedTrips.length > 0" class="filters-panel card">
+        <div class="filters-panel-head">
+          <span class="filters-summary mono">
+            {{ filteredTrips.length }} / {{ displayedTrips.length }}
+            {{ displayedTrips.length > 1 ? 'voyages' : 'voyage' }}
+          </span>
+          <button
+            v-if="hasActiveFilters"
+            type="button"
+            class="filters-reset-btn"
+            @click="resetFilters"
+          >
+            <X :size="14" :stroke-width="1.5" />
+            Réinitialiser
+          </button>
+        </div>
+
+        <div class="filter-group">
+          <span class="filter-group-label">Moyen de transport</span>
+          <div class="filter-pills">
+            <button
+              v-for="opt in TRANSPORT_OPTIONS"
+              :key="opt.value"
+              type="button"
+              class="filter-pill"
+              :class="{ active: selectedTransportModes.includes(opt.value) }"
+              :aria-pressed="selectedTransportModes.includes(opt.value)"
+              @click="toggleTransportMode(opt.value)"
+            >
+              <Car v-if="opt.value === 'car'" :size="14" :stroke-width="1.5" />
+              <Bike v-else-if="opt.value === 'bike'" :size="14" :stroke-width="1.5" />
+              <svg
+                v-else
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="5.5" cy="16.5" r="3" />
+                <circle cx="18.5" cy="16.5" r="3" />
+                <path d="M8.5 16.5h4.5l2.5-5.5h-4L9 13.5" />
+                <path d="M13 8h3l2.5 5.5" />
+              </svg>
+              <span>{{ opt.label }}</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <span class="filter-group-label">Thèmes de voyages</span>
+          <div class="filter-pills">
+            <button
+              v-for="theme in TRIP_THEMES"
+              :key="theme.value"
+              type="button"
+              class="filter-pill"
+              :class="{ active: selectedThemes.includes(theme.value) }"
+              :aria-pressed="selectedThemes.includes(theme.value)"
+              @click="toggleTheme(theme.value)"
+            >
+              <span>{{ theme.label }}</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -552,9 +689,25 @@ onUnmounted(() => {
           </template>
         </EmptyState>
 
-        <div v-else-if="displayedTrips.length > 0" key="trips-grid" class="trips-grid">
+        <EmptyState
+          v-else-if="displayedTrips.length > 0 && filteredTrips.length === 0"
+          key="trips-filtered-empty"
+          title="Aucun voyage correspondant"
+          description="Aucun itinéraire ne correspond aux filtres sélectionnés."
+        >
+          <template #icon>
+            <SlidersHorizontal :size="18" :stroke-width="1.5" />
+          </template>
+          <template #action>
+            <AppButton variant="secondary" size="sm" @click="resetFilters">
+              Réinitialiser les filtres
+            </AppButton>
+          </template>
+        </EmptyState>
+
+        <div v-else-if="filteredTrips.length > 0" key="trips-grid" class="trips-grid">
           <TripCard
-            v-for="trip in displayedTrips"
+            v-for="trip in filteredTrips"
             :key="trip.id"
             :trip="trip"
             :offline="offlineStore.isCached(trip.id)"
@@ -643,6 +796,152 @@ onUnmounted(() => {
     color: var(--accent);
     text-decoration: none;
   }
+}
+
+.filter-toggle-btn {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease);
+}
+
+.filter-toggle-btn:active {
+  background: var(--surface-raised);
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .filter-toggle-btn:hover {
+    background: var(--surface-raised);
+    color: var(--text);
+  }
+}
+
+.filter-toggle-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.filter-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+.filters-panel {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.filters-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.filters-summary {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.filters-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  transition: color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .filters-reset-btn:hover {
+    background: var(--surface-raised);
+    color: var(--text);
+  }
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.filter-group-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-chip);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  transition:
+    color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease);
+}
+
+.filter-pill:active {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .filter-pill:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+}
+
+.filter-pill.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .refresh-btn {
