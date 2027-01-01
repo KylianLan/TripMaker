@@ -1464,7 +1464,7 @@ defineExpose({
   right: 60px;
   padding: 8px 12px;
   border-radius: var(--radius-control);
-  background: rgba(253, 251, 247, 0.94);
+  background: var(--surface);
   border: 1px solid var(--border-strong);
   font-size: 12px;
   font-weight: 500;

@@ -13,25 +13,25 @@ import BrandLogo from '@/components/common/BrandLogo.vue'
     >
       <path
         d="M-80 210 C120 120, 290 260, 440 180 C590 100, 640 -20, 760 -60"
-        stroke="#1f5c43"
-        stroke-opacity="0.06"
+        stroke="var(--accent)"
+        stroke-opacity="0.08"
         stroke-width="1"
       />
       <path
         d="M-100 310 C150 180, 350 340, 520 220 C680 110, 780 40, 920 -40"
-        stroke="#1f5c43"
-        stroke-opacity="0.06"
+        stroke="var(--accent)"
+        stroke-opacity="0.08"
         stroke-width="1"
       />
       <path
         d="M780 940 C940 780, 1080 860, 1260 690 C1380 570, 1460 520, 1540 460"
-        stroke="#1f1b16"
+        stroke="var(--text)"
         stroke-opacity="0.06"
         stroke-width="1"
       />
       <path
         d="M640 960 C860 720, 1020 790, 1210 610 C1350 470, 1440 410, 1540 340"
-        stroke="#1f1b16"
+        stroke="var(--text)"
         stroke-opacity="0.06"
         stroke-width="1"
       />

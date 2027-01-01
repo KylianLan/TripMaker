@@ -76,19 +76,19 @@ const settings = useSettingsStore()
 .toast-success {
   background: var(--success-soft);
   color: var(--success);
-  border-color: rgba(31, 110, 67, 0.22);
+  border-color: var(--success-border);
 }
 
 .toast-warning {
   background: var(--warning-soft);
   color: var(--warning);
-  border-color: rgba(154, 99, 17, 0.22);
+  border-color: var(--warning-border);
 }
 
 .toast-danger {
   background: var(--danger-soft);
   color: var(--danger);
-  border-color: rgba(184, 50, 39, 0.22);
+  border-color: var(--danger-border);
 }
 
 .toast-text {

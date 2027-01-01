@@ -158,7 +158,7 @@ onUnmounted(() => {
     clearInterval(solarTimer)
     solarTimer = null
   }
-  setSystemBarsDark(false)
+  setSystemBarsDark(settings.isDarkTheme)
   void navigation.stop()
 })
 </script>
