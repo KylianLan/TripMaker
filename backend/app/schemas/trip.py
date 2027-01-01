@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.avoid_zone import AvoidZoneCreate, AvoidZoneOut
 from app.schemas.geo import GeoPoint
@@ -31,7 +31,7 @@ class TripGenerateRequest(BaseModel):
     car_capacity: int | None = Field(default=None, ge=1, le=9)
     start: GeoPoint
     end: GeoPoint
-    max_distance_km: float = Field(..., gt=0, le=1000)
+    max_distance_km: float | None = Field(default=None, gt=0, le=1000)
     max_duration_minutes: int | None = Field(default=None, ge=15, le=1440)
     departure_at: datetime | None = None
     avoid_zones: list[AvoidZoneCreate] = Field(default_factory=list)
@@ -39,6 +39,12 @@ class TripGenerateRequest(BaseModel):
     avoid_highways: bool = False
     avoid_tolls: bool = False
     custom_stops: list[GeoPoint] = Field(default_factory=list, max_length=5)
+
+    @model_validator(mode="after")
+    def validate_bounds(self) -> "TripGenerateRequest":
+        if self.max_distance_km is None and self.max_duration_minutes is None:
+            raise ValueError("Veuillez définir une distance maximale et/ou un temps maximum.")
+        return self
 
 
 class TripGenerateJobResponse(BaseModel):
@@ -69,7 +75,7 @@ class TripGenerationJobItemOut(BaseModel):
     avoid_tolls: bool = False
     start_label: str
     end_label: str
-    max_distance_km: float
+    max_distance_km: float | None = None
     max_duration_minutes: int | None = None
     request_payload: dict[str, Any]
     created_at: str

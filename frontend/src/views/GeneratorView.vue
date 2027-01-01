@@ -15,6 +15,7 @@ import {
   Receipt,
   Repeat,
   ShieldAlert,
+  SlidersHorizontal,
   Store,
   Trash2,
   Trees,
@@ -50,22 +51,44 @@ const tripsStore = useTripsStore()
 const stream = useTripStream()
 const gps = useGps()
 
+interface CustomStopDraft {
+  placeLabel: string
+  customName: string
+  latitude: number
+  longitude: number
+}
+
 const mode = ref<TransportMode>('car')
 const carCapacity = ref<number>(auth.user?.default_car_capacity ?? 5)
 const startPlace = ref<GeoPlace | null>(null)
 const endPlace = ref<GeoPlace | null>(null)
 const isLoop = ref(true)
-const customStops = ref<GeoPlace[]>([])
+const showAdvanced = ref(false)
+const customStops = ref<CustomStopDraft[]>([])
 const customStopDraft = ref<GeoPlace | null>(null)
 const showPointPicker = ref(false)
+const limitDistance = ref(true)
 const maxDistanceKm = ref(90)
 const limitDuration = ref(false)
 const maxDurationMinutes = ref(210)
-const scheduledEndAt = ref('')
 const avoidZones = ref<AvoidZoneInput[]>([])
 const selectedThemes = ref<TripTheme[]>([])
 const avoidHighways = ref(false)
 const avoidTolls = ref(false)
+
+function setLimitDistance(enabled: boolean): void {
+  limitDistance.value = enabled
+  if (!enabled && !limitDuration.value) {
+    limitDuration.value = true
+  }
+}
+
+function setLimitDuration(enabled: boolean): void {
+  limitDuration.value = enabled
+  if (!enabled && !limitDistance.value) {
+    limitDistance.value = true
+  }
+}
 
 const themeIcons: Record<TripTheme, unknown> = {
   forest: Trees,
@@ -127,12 +150,19 @@ function applyDraftFromStore(): void {
     isLoop.value = Boolean(sameCoords || (startPlace.value && startPlace.value.label === endGeo.label))
     endPlace.value = endGeo
   }
-  if (typeof p.max_distance_km === 'number') {
-    maxDistanceKm.value = Math.round(p.max_distance_km)
+  const hasDist = typeof p.max_distance_km === 'number' && p.max_distance_km > 0
+  const hasDur = typeof p.max_duration_minutes === 'number'
+  if (hasDist) {
+    limitDistance.value = true
+    maxDistanceKm.value = Math.round(p.max_distance_km!)
+  } else if (hasDur) {
+    limitDistance.value = false
+  } else {
+    limitDistance.value = true
   }
-  if (typeof p.max_duration_minutes === 'number') {
+  if (hasDur) {
     limitDuration.value = true
-    maxDurationMinutes.value = Math.round(p.max_duration_minutes)
+    maxDurationMinutes.value = Math.round(p.max_duration_minutes!)
   } else {
     limitDuration.value = false
   }
@@ -147,10 +177,21 @@ function applyDraftFromStore(): void {
   avoidHighways.value = Boolean(p.avoid_highways)
   avoidTolls.value = Boolean(p.avoid_tolls)
   if (Array.isArray(p.custom_stops)) {
-    customStops.value = p.custom_stops.slice(0, 5).map((s) => ({ ...s }))
+    customStops.value = p.custom_stops.slice(0, 5).map((s) => ({
+      placeLabel: s.label,
+      customName: '',
+      latitude: s.latitude,
+      longitude: s.longitude,
+    }))
   } else {
     customStops.value = []
   }
+  showAdvanced.value =
+    selectedThemes.value.length > 0 ||
+    avoidZones.value.length > 0 ||
+    customStops.value.length > 0 ||
+    limitDuration.value ||
+    !limitDistance.value
   replaceFailedJobId.value = draft.replaceFailedJobId ?? null
   activeJob.value = false
   formError.value = null
@@ -168,7 +209,15 @@ function addCustomStop(place: GeoPlace | null): void {
     (s) => Math.abs(s.latitude - place.latitude) < 1e-4 && Math.abs(s.longitude - place.longitude) < 1e-4,
   )
   if (!exists) {
-    customStops.value = [...customStops.value, place]
+    customStops.value = [
+      ...customStops.value,
+      {
+        placeLabel: place.label,
+        customName: '',
+        latitude: place.latitude,
+        longitude: place.longitude,
+      },
+    ]
   }
   customStopDraft.value = null
 }
@@ -244,14 +293,17 @@ async function handleGenerate(): Promise<void> {
     car_capacity: mode.value === 'car' ? carCapacity.value : undefined,
     start: startPlace.value,
     end: finalEnd,
-    max_distance_km: maxDistanceKm.value,
+    max_distance_km: limitDistance.value ? maxDistanceKm.value : null,
     max_duration_minutes: limitDuration.value ? maxDurationMinutes.value : null,
-    scheduled_end_at: scheduledEndAt.value ? new Date(scheduledEndAt.value).toISOString() : null,
     avoid_zones: avoidZones.value,
     themes: selectedThemes.value,
     avoid_highways: mode.value !== 'bike' ? avoidHighways.value : false,
     avoid_tolls: mode.value !== 'bike' ? avoidTolls.value : false,
-    custom_stops: customStops.value,
+    custom_stops: customStops.value.map((s) => ({
+      label: s.customName.trim() || s.placeLabel,
+      latitude: s.latitude,
+      longitude: s.longitude,
+    })),
   })
 
   if (!parsed.success) {
@@ -383,56 +435,6 @@ const existingZonesForEditor = (): AvoidZone[] =>
         />
       </section>
 
-      <!-- Custom must-visit waypoints -->
-      <section class="card form-section">
-        <div class="section-head">
-          <div>
-            <h2>Points de passage souhaités</h2>
-            <p class="section-sub">Optionnel — jusqu’à 5 étapes imposées sur le trajet</p>
-          </div>
-          <AppButton
-            variant="secondary"
-            size="sm"
-            :disabled="customStops.length >= 5"
-            @click="showPointPicker = true"
-          >
-            <MapIcon :size="16" :stroke-width="1.5" />
-            Sur la carte
-          </AppButton>
-        </div>
-
-        <PlaceAutocomplete
-          v-if="customStops.length < 5"
-          id="gen-custom-stop"
-          :model-value="customStopDraft"
-          label="Ajouter un lieu"
-          placeholder="Ville, village ou site"
-          @update:model-value="addCustomStop"
-        />
-
-        <ul v-if="customStops.length > 0" class="zones-list">
-          <li v-for="(stop, idx) in customStops" :key="`${stop.latitude}-${stop.longitude}-${idx}`" class="zone-row">
-            <MapPin :size="16" :stroke-width="1.5" class="custom-pin" />
-            <div class="zone-text">
-              <span class="zone-label">{{ stop.label }}</span>
-              <span class="zone-meta mono">{{ stop.latitude.toFixed(4) }}, {{ stop.longitude.toFixed(4) }}</span>
-            </div>
-            <button
-              type="button"
-              class="zone-del"
-              aria-label="Retirer le point de passage"
-              @click="removeCustomStop(idx)"
-            >
-              <Trash2 :size="16" :stroke-width="1.5" />
-            </button>
-          </li>
-        </ul>
-        <p v-else class="empty-zones">
-          <MapPin :size="16" :stroke-width="1.5" />
-          Aucun point de passage imposé
-        </p>
-      </section>
-
       <!-- Vehicle & capacity -->
       <section class="card form-section">
         <h2>Mode de transport</h2>
@@ -464,145 +466,239 @@ const existingZonesForEditor = (): AvoidZone[] =>
         </div>
       </section>
 
-      <!-- Themes -->
-      <section class="card form-section">
-        <div class="section-head">
-          <div>
-            <h2>Thèmes du voyage</h2>
-            <p class="section-sub">Optionnel — choisissez jusqu’à 4 ambiances</p>
-          </div>
-          <span v-if="selectedThemes.length > 0" class="section-count mono">
-            {{ selectedThemes.length }} / 4
-          </span>
-        </div>
-
-        <div class="themes-grid">
-          <button
-            v-for="theme in TRIP_THEMES"
-            :key="theme.value"
-            type="button"
-            class="theme-chip"
-            :class="{ active: selectedThemes.includes(theme.value) }"
-            :disabled="!selectedThemes.includes(theme.value) && selectedThemes.length >= 4"
-            @click="toggleTheme(theme.value)"
-          >
-            <component :is="themeIcons[theme.value]" :size="16" :stroke-width="1.5" />
-            <span>{{ theme.label }}</span>
-          </button>
-        </div>
-      </section>
-
-      <!-- Constraints -->
-      <section class="card form-section">
-        <h2>Contraintes du parcours</h2>
-
-        <div class="slider-field">
-          <div class="slider-head">
-            <label class="field-label" for="gen-distance">Distance maximale</label>
-            <span class="slider-value mono">{{ maxDistanceKm }} km</span>
-          </div>
-          <input
-            id="gen-distance"
-            v-model.number="maxDistanceKm"
-            type="range"
-            min="15"
-            max="350"
-            step="5"
-          />
-          <div class="slider-bounds mono">
-            <span>15 km</span>
-            <span>350 km</span>
-          </div>
-        </div>
-
-        <div class="duration-toggle-row">
-          <div>
-            <div class="duration-title">Temps maximum (optionnel)</div>
-            <div class="field-hint">
-              {{ limitDuration ? 'Limite appliquée en plus de la distance' : 'Aucune limite de durée imposée' }}
+      <!-- Advanced settings toggle -->
+      <section class="card form-section advanced-toggle-card">
+        <div class="advanced-toggle-row">
+          <div class="advanced-toggle-left">
+            <SlidersHorizontal :size="18" :stroke-width="1.5" class="advanced-icon" />
+            <div>
+              <h2>Paramètres avancés</h2>
+              <p class="section-sub">
+                Thèmes, distance/temps max, zones à éviter et points de passage
+              </p>
             </div>
           </div>
           <ToggleSwitch
-            v-model="limitDuration"
-            aria-label="Limiter la durée du voyage"
+            v-model="showAdvanced"
+            aria-label="Paramètres avancés"
           />
         </div>
+      </section>
 
-        <Transition name="skeleton-handoff">
-          <div v-if="limitDuration" class="slider-field">
-            <div class="slider-head">
-              <label class="field-label" for="gen-duration">Temps maximum</label>
-              <span class="slider-value mono">{{ formatDurationMinutes(maxDurationMinutes) }}</span>
+      <Transition name="skeleton-handoff">
+        <div v-if="showAdvanced" class="advanced-stack">
+          <!-- Themes -->
+          <section class="card form-section">
+            <div class="section-head">
+              <div>
+                <h2>Thèmes du voyage</h2>
+                <p class="section-sub">Optionnel — choisissez jusqu’à 4 ambiances</p>
+              </div>
+              <span v-if="selectedThemes.length > 0" class="section-count mono">
+                {{ selectedThemes.length }} / 4
+              </span>
             </div>
-            <input
-              id="gen-duration"
-              v-model.number="maxDurationMinutes"
-              type="range"
-              min="45"
-              max="600"
-              step="15"
+
+            <div class="themes-grid">
+              <button
+                v-for="theme in TRIP_THEMES"
+                :key="theme.value"
+                type="button"
+                class="theme-chip"
+                :class="{ active: selectedThemes.includes(theme.value) }"
+                :disabled="!selectedThemes.includes(theme.value) && selectedThemes.length >= 4"
+                @click="toggleTheme(theme.value)"
+              >
+                <component :is="themeIcons[theme.value]" :size="16" :stroke-width="1.5" />
+                <span>{{ theme.label }}</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Constraints -->
+          <section class="card form-section">
+            <div>
+              <h2>Contraintes du parcours</h2>
+              <p class="section-sub">Choisissez une distance maximale, un temps maximum, ou les deux</p>
+            </div>
+
+            <div class="duration-toggle-row">
+              <div>
+                <div class="duration-title">Distance maximale</div>
+                <div class="field-hint">
+                  {{ limitDistance ? `Limite fixée à ${maxDistanceKm} km` : 'Aucune limite de distance imposée' }}
+                </div>
+              </div>
+              <ToggleSwitch
+                :model-value="limitDistance"
+                aria-label="Limiter la distance du voyage"
+                @update:model-value="setLimitDistance"
+              />
+            </div>
+
+            <Transition name="skeleton-handoff">
+              <div v-if="limitDistance" class="slider-field">
+                <div class="slider-head">
+                  <label class="field-label" for="gen-distance">Distance maximale</label>
+                  <span class="slider-value mono">{{ maxDistanceKm }} km</span>
+                </div>
+                <input
+                  id="gen-distance"
+                  v-model.number="maxDistanceKm"
+                  type="range"
+                  min="15"
+                  max="350"
+                  step="5"
+                />
+                <div class="slider-bounds mono">
+                  <span>15 km</span>
+                  <span>350 km</span>
+                </div>
+              </div>
+            </Transition>
+
+            <div class="duration-toggle-row">
+              <div>
+                <div class="duration-title">Temps maximum</div>
+                <div class="field-hint">
+                  {{ limitDuration ? `Limite fixée à ${formatDurationMinutes(maxDurationMinutes)}` : 'Aucune limite de durée imposée' }}
+                </div>
+              </div>
+              <ToggleSwitch
+                :model-value="limitDuration"
+                aria-label="Limiter la durée du voyage"
+                @update:model-value="setLimitDuration"
+              />
+            </div>
+
+            <Transition name="skeleton-handoff">
+              <div v-if="limitDuration" class="slider-field">
+                <div class="slider-head">
+                  <label class="field-label" for="gen-duration">Temps maximum</label>
+                  <span class="slider-value mono">{{ formatDurationMinutes(maxDurationMinutes) }}</span>
+                </div>
+                <input
+                  id="gen-duration"
+                  v-model.number="maxDurationMinutes"
+                  type="range"
+                  min="45"
+                  max="600"
+                  step="15"
+                />
+                <div class="slider-bounds mono">
+                  <span>45 min</span>
+                  <span>10 h</span>
+                </div>
+              </div>
+            </Transition>
+          </section>
+
+          <!-- Avoid zones -->
+          <section class="card form-section">
+            <div class="section-head">
+              <div>
+                <h2>Zones à éviter</h2>
+                <p class="section-sub">Optionnel — travaux, cols fermés ou zones dangereuses</p>
+              </div>
+              <AppButton variant="secondary" size="sm" @click="showZoneModal = true">
+                <Plus :size="16" :stroke-width="1.5" />
+                Tracer
+              </AppButton>
+            </div>
+
+            <ul v-if="avoidZones.length > 0" class="zones-list">
+              <li v-for="(zone, idx) in avoidZones" :key="idx" class="zone-row">
+                <span class="zone-dot" :style="{ background: AVOID_REASON_COLORS[zone.reason_category] }" />
+                <div class="zone-text">
+                  <span class="zone-label">
+                    {{ zone.label || AVOID_REASON_LABELS[zone.reason_category] }}
+                  </span>
+                  <span class="zone-meta">
+                    {{ AVOID_REASON_LABELS[zone.reason_category] }}
+                    <template v-if="zone.reason_details"> · {{ zone.reason_details }}</template>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  class="zone-del"
+                  aria-label="Retirer la zone"
+                  @click="removeZone(idx)"
+                >
+                  <Trash2 :size="16" :stroke-width="1.5" />
+                </button>
+              </li>
+            </ul>
+            <p v-else class="empty-zones">
+              <ShieldAlert :size="16" :stroke-width="1.5" />
+              Aucune zone exclue pour ce trajet
+            </p>
+          </section>
+
+          <!-- Custom must-visit waypoints -->
+          <section class="card form-section">
+            <div class="section-head">
+              <div>
+                <h2>Points de passage manuels</h2>
+                <p class="section-sub">Optionnel — jusqu’à 5 étapes imposées sur le trajet</p>
+              </div>
+              <AppButton
+                variant="secondary"
+                size="sm"
+                :disabled="customStops.length >= 5"
+                @click="showPointPicker = true"
+              >
+                <MapIcon :size="16" :stroke-width="1.5" />
+                Sur la carte
+              </AppButton>
+            </div>
+
+            <PlaceAutocomplete
+              v-if="customStops.length < 5"
+              id="gen-custom-stop"
+              :model-value="customStopDraft"
+              label="Ajouter un lieu"
+              placeholder="Ville, village ou site"
+              @update:model-value="addCustomStop"
             />
-            <div class="slider-bounds mono">
-              <span>45 min</span>
-              <span>10 h</span>
-            </div>
-          </div>
-        </Transition>
 
-        <div class="field">
-          <label class="field-label" for="gen-end-date">Fin prévue (optionnel)</label>
-          <input
-            id="gen-end-date"
-            v-model="scheduledEndAt"
-            type="datetime-local"
-            class="input mono"
-          />
-          <span class="field-hint">
-            Passée cette date, le voyage est automatiquement archivé dans vos souvenirs (+1 mois)
-          </span>
+            <ul v-if="customStops.length > 0" class="zones-list">
+              <li
+                v-for="(stop, idx) in customStops"
+                :key="`${stop.latitude}-${stop.longitude}-${idx}`"
+                class="zone-row stop-row"
+              >
+                <div class="stop-row-head">
+                  <MapPin :size="16" :stroke-width="1.5" class="custom-pin" />
+                  <div class="zone-text">
+                    <span class="zone-label">{{ stop.placeLabel }}</span>
+                    <span class="zone-meta mono">{{ stop.latitude.toFixed(4) }}, {{ stop.longitude.toFixed(4) }}</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="zone-del"
+                    aria-label="Retirer le point de passage"
+                    @click="removeCustomStop(idx)"
+                  >
+                    <Trash2 :size="16" :stroke-width="1.5" />
+                  </button>
+                </div>
+                <input
+                  v-model="stop.customName"
+                  type="text"
+                  class="input stop-name-input"
+                  maxlength="120"
+                  placeholder="Nom personnalisé (optionnel)"
+                  aria-label="Nom personnalisé du point de passage"
+                />
+              </li>
+            </ul>
+            <p v-else class="empty-zones">
+              <MapPin :size="16" :stroke-width="1.5" />
+              Aucun point de passage imposé
+            </p>
+          </section>
         </div>
-      </section>
-
-      <!-- Avoid zones -->
-      <section class="card form-section">
-        <div class="section-head">
-          <div>
-            <h2>Zones à éviter</h2>
-            <p class="section-sub">Optionnel — travaux, cols fermés ou zones dangereuses</p>
-          </div>
-          <AppButton variant="secondary" size="sm" @click="showZoneModal = true">
-            <Plus :size="16" :stroke-width="1.5" />
-            Tracer
-          </AppButton>
-        </div>
-
-        <ul v-if="avoidZones.length > 0" class="zones-list">
-          <li v-for="(zone, idx) in avoidZones" :key="idx" class="zone-row">
-            <span class="zone-dot" :style="{ background: AVOID_REASON_COLORS[zone.reason_category] }" />
-            <div class="zone-text">
-              <span class="zone-label">
-                {{ zone.label || AVOID_REASON_LABELS[zone.reason_category] }}
-              </span>
-              <span class="zone-meta">
-                {{ AVOID_REASON_LABELS[zone.reason_category] }}
-                <template v-if="zone.reason_details"> · {{ zone.reason_details }}</template>
-              </span>
-            </div>
-            <button
-              type="button"
-              class="zone-del"
-              aria-label="Retirer la zone"
-              @click="removeZone(idx)"
-            >
-              <Trash2 :size="16" :stroke-width="1.5" />
-            </button>
-          </li>
-        </ul>
-        <p v-else class="empty-zones">
-          <ShieldAlert :size="16" :stroke-width="1.5" />
-          Aucune zone exclue pour ce trajet
-        </p>
-      </section>
+      </Transition>
 
       <AppButton
         type="submit"
@@ -822,10 +918,58 @@ const existingZonesForEditor = (): AvoidZone[] =>
   color: var(--text);
 }
 
-.gen-active-stack {
+.gen-active-stack,
+.advanced-stack {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.advanced-toggle-card {
+  padding: 16px;
+}
+
+@media (min-width: 640px) {
+  .advanced-toggle-card {
+    padding: 16px 20px;
+  }
+}
+
+.advanced-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.advanced-toggle-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.advanced-icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.stop-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.stop-row-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.stop-name-input {
+  min-height: 38px;
+  font-size: 13px;
+  background: var(--surface);
 }
 
 .themes-grid {

@@ -226,17 +226,18 @@ def compute_search_area(
     start_lng: float,
     end_lat: float,
     end_lng: float,
-    max_distance_km: float,
+    max_distance_km: float | None,
     max_duration_minutes: int | None,
     transport_mode: str,
 ) -> SearchArea:
     speed = TRANSPORT_AVG_SPEED_KMH.get(transport_mode, 60.0)
     if max_duration_minutes is None:
-        d_eff_km = max(5.0, max_distance_km)
+        d_eff_km = max(5.0, max_distance_km if max_distance_km is not None else 90.0)
     else:
         estimated_stop_min = 45.0 if transport_mode != "bike" else 30.0
         driving_hours = max(0.5, (max_duration_minutes - estimated_stop_min) / 60.0)
-        d_eff_km = min(max_distance_km, speed * driving_hours)
+        dur_km = speed * driving_hours
+        d_eff_km = min(max_distance_km, dur_km) if max_distance_km is not None else dur_km
         d_eff_km = max(5.0, d_eff_km)
 
     direct_m = haversine_meters(start_lat, start_lng, end_lat, end_lng)

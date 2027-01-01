@@ -137,6 +137,13 @@ def test_compute_search_area_loop_radius():
     assert no_dur_area.is_loop is True
     assert no_dur_area.radius_m == pytest.approx(50000.0, abs=10.0)
 
+    no_dist_area = compute_search_area(
+        49.287, 1.011, 49.287, 1.011, max_distance_km=None, max_duration_minutes=180, transport_mode="car"
+    )
+    assert no_dist_area.is_loop is True
+    # d_eff = 60 * ((180 - 45) / 60) = 135 -> radius = 135 / 3.2 = 42.1875 km
+    assert no_dist_area.radius_m == pytest.approx(42187.5, abs=10.0)
+
 
 def test_select_loop_spread_candidates_distinct_bearings():
     start = (49.29, 0.98)

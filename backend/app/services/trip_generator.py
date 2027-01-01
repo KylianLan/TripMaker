@@ -149,7 +149,7 @@ async def _refine_loop_anti_overlap(
     transport_mode: str,
     avoid_polygons: list[dict[str, Any]],
     initial_route: ValhallaRouteResult,
-    max_distance_meters: int,
+    max_distance_meters: int | None,
     max_duration_seconds: int | None,
     total_stop_seconds: int,
     themes: list[str] | None = None,
@@ -188,7 +188,11 @@ async def _refine_loop_anti_overlap(
             reverse=True,
         )
 
-    dist_cap = max(initial_route.total_distance_meters * 1.30, max_distance_meters * 1.15)
+    dist_cap = (
+        max(initial_route.total_distance_meters * 1.30, max_distance_meters * 1.15)
+        if max_distance_meters is not None
+        else initial_route.total_distance_meters * 1.30
+    )
     initial_total_dur = initial_route.total_duration_seconds + total_stop_seconds
     dur_cap = (
         max(initial_total_dur * 1.30, max_duration_seconds * 1.15)
@@ -318,10 +322,13 @@ async def run_trip_generation(job_id: str) -> None:
             start_lng = float(start_info["longitude"])
             end_lat = float(end_info["latitude"])
             end_lng = float(end_info["longitude"])
-            max_distance_km = float(payload["max_distance_km"])
+            raw_dist = payload.get("max_distance_km")
+            max_distance_km: float | None = float(raw_dist) if raw_dist is not None else None
             raw_dur = payload.get("max_duration_minutes")
             max_duration_minutes: int | None = int(raw_dur) if raw_dur is not None else None
-            max_distance_meters = int(round(max_distance_km * 1000.0))
+            max_distance_meters: int | None = (
+                int(round(max_distance_km * 1000.0)) if max_distance_km is not None else None
+            )
             max_duration_seconds: int | None = max_duration_minutes * 60 if max_duration_minutes is not None else None
 
             departure_raw = payload.get("departure_at")
@@ -487,14 +494,17 @@ async def run_trip_generation(job_id: str) -> None:
                 waypoints = [start_pt] + [(float(s["latitude"]), float(s["longitude"])) for s in selected_stops] + [end_pt]
                 route = await compute_route(waypoints, transport_mode, avoid_polygons, **route_kwargs)
                 total_stop_seconds = sum(int(s["suggested_duration_minutes"]) * 60 for s in selected_stops)
-                over_dist = route.total_distance_meters > max_distance_meters
+                over_dist = max_distance_meters is not None and route.total_distance_meters > max_distance_meters
                 over_dur = (
                     max_duration_seconds is not None
                     and (route.total_duration_seconds + total_stop_seconds) > max_duration_seconds
                 )
                 if (over_dist or over_dur) and len(selected_stops) > 1:
                     if area.is_loop and len(selected_stops) == 2:
-                        severely_over_dist = route.total_distance_meters > max_distance_meters * 1.25
+                        severely_over_dist = (
+                            max_distance_meters is not None
+                            and route.total_distance_meters > max_distance_meters * 1.25
+                        )
                         severely_over_dur = (
                             max_duration_seconds is not None
                             and (route.total_duration_seconds + total_stop_seconds) > max_duration_seconds * 1.25
@@ -511,10 +521,10 @@ async def run_trip_generation(job_id: str) -> None:
                         rel_drop = _most_excentric_index(start_pt, non_custom_stops, end_pt)
                         drop_idx = non_custom_indices[rel_drop]
                     logger.info(
-                        "Dropping stop '%s' to meet bounds (dist=%dm/%dm, dur=%ds/%s)",
+                        "Dropping stop '%s' to meet bounds (dist=%dm/%s, dur=%ds/%s)",
                         selected_stops[drop_idx]["name"],
                         route.total_distance_meters,
-                        max_distance_meters,
+                        f"{max_distance_meters}m" if max_distance_meters is not None else "none",
                         route.total_duration_seconds + total_stop_seconds,
                         str(max_duration_seconds) if max_duration_seconds is not None else "none",
                     )
@@ -561,7 +571,9 @@ async def run_trip_generation(job_id: str) -> None:
                 end_label=end_info["label"],
                 end_lat=Decimal(f"{end_lat:.7f}"),
                 end_lng=Decimal(f"{end_lng:.7f}"),
-                max_distance_meters=max_distance_meters,
+                max_distance_meters=(
+                    max_distance_meters if max_distance_meters is not None else max(route.total_distance_meters, 1000)
+                ),
                 max_duration_seconds=max_duration_seconds,
                 total_distance_meters=route.total_distance_meters,
                 total_duration_seconds=route.total_duration_seconds,

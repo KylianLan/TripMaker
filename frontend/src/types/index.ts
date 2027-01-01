@@ -220,7 +220,7 @@ export interface GenerateTripPayload {
     latitude: number
     longitude: number
   }
-  max_distance_km: number
+  max_distance_km?: number | null
   max_duration_minutes?: number | null
   scheduled_end_at?: string | null
   avoid_zones?: AvoidZoneInput[]
@@ -253,7 +253,7 @@ export interface GenerationJobItem {
   avoid_tolls?: boolean
   start_label: string
   end_label: string
-  max_distance_km: number
+  max_distance_km?: number | null
   max_duration_minutes?: number | null
   request_payload: Partial<GenerateTripPayload> & Record<string, unknown>
   created_at: string

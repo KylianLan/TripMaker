@@ -261,7 +261,7 @@ def _build_prompt(
     start_label: str,
     end_label: str,
     transport_mode: str,
-    max_distance_km: float,
+    max_distance_km: float | None,
     max_duration_minutes: int | None,
     n_stops: int,
     themes: list[str] | None = None,
@@ -305,11 +305,14 @@ def _build_prompt(
                 f"Points de passage imposés par l'utilisateur (déjà inclus dans le tracé) : {', '.join(labels)}. "
                 f"Complète harmonieusement le circuit autour de ces étapes et mentionne-les dans le titre ou le résumé si pertinent.\n"
             )
-    constraint_line = (
-        f"Contraintes : distance max {max_distance_km:.0f} km, durée totale max {max_duration_minutes} minutes.\n"
-        if max_duration_minutes is not None
-        else f"Contrainte : distance max {max_distance_km:.0f} km (pas de limite de durée).\n"
-    )
+    if max_distance_km is not None and max_duration_minutes is not None:
+        constraint_line = (
+            f"Contraintes : distance max {max_distance_km:.0f} km, durée totale max {max_duration_minutes} minutes.\n"
+        )
+    elif max_distance_km is not None:
+        constraint_line = f"Contrainte : distance max {max_distance_km:.0f} km (pas de limite de durée).\n"
+    else:
+        constraint_line = f"Contrainte : durée totale max {max_duration_minutes} minutes (pas de limite de distance).\n"
     return (
         f"Tu es un guide touristique français expert en roadtrips.\n"
         f"Conçois un itinéraire en {mode_fr} de « {start_label} » à « {end_label} ».\n"
@@ -407,7 +410,7 @@ async def select_trip_stops(
     start_label: str,
     end_label: str,
     transport_mode: str,
-    max_distance_km: float,
+    max_distance_km: float | None,
     max_duration_minutes: int | None,
     themes: list[str] | None = None,
     custom_stops: list[dict[str, Any]] | None = None,

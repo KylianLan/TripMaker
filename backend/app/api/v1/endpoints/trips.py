@@ -460,10 +460,15 @@ def _serialize_generation_job(job: TripGenerationJob) -> TripGenerationJobItemOu
     transport_mode = str(payload.get("transport_mode") or "car")
     if transport_mode not in ("car", "motorcycle", "bike"):
         transport_mode = "car"
-    try:
-        max_distance_km = float(payload.get("max_distance_km") or 0)
-    except (TypeError, ValueError):
-        max_distance_km = 0.0
+    raw_dist = payload.get("max_distance_km")
+    max_distance_km: float | None
+    if raw_dist is None:
+        max_distance_km = None
+    else:
+        try:
+            max_distance_km = float(raw_dist)
+        except (TypeError, ValueError):
+            max_distance_km = None
     raw_dur = payload.get("max_duration_minutes")
     max_duration_minutes: int | None
     if raw_dur is None:

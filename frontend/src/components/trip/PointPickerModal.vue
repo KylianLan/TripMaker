@@ -25,7 +25,8 @@ const emit = defineEmits<{
 }>()
 
 const pickedCoords = ref<[number, number] | null>(null)
-const label = ref('')
+const detectedLabel = ref('')
+const customName = ref('')
 const reversing = ref(false)
 
 watch(
@@ -34,10 +35,12 @@ watch(
     if (isOpen) {
       if (props.initialPlace) {
         pickedCoords.value = [props.initialPlace.longitude, props.initialPlace.latitude]
-        label.value = props.initialPlace.label
+        detectedLabel.value = props.initialPlace.label
+        customName.value = ''
       } else {
         pickedCoords.value = null
-        label.value = ''
+        detectedLabel.value = ''
+        customName.value = ''
       }
       reversing.value = false
     }
@@ -50,7 +53,7 @@ const previewStops = computed<TripStop[]>(() => {
     {
       id: -1,
       position: 1,
-      name: label.value.trim() || 'Point sélectionné',
+      name: customName.value.trim() || detectedLabel.value || 'Point sélectionné',
       category: 'custom',
       latitude: pickedCoords.value[1],
       longitude: pickedCoords.value[0],
@@ -63,13 +66,13 @@ async function onMapClick(lngLat: [number, number]): Promise<void> {
   pickedCoords.value = lngLat
   const [lng, lat] = lngLat
   const fallbackLabel = `Point (${lat.toFixed(4)}, ${lng.toFixed(4)})`
-  label.value = fallbackLabel
+  detectedLabel.value = fallbackLabel
   reversing.value = true
   try {
     const rev = await geoApi.reverse(lat, lng)
     // Only overwrite if user hasn't picked a newer coordinate meanwhile
     if (pickedCoords.value && pickedCoords.value[0] === lng && pickedCoords.value[1] === lat && rev.label) {
-      label.value = rev.label
+      detectedLabel.value = rev.label
     }
   } catch {
     // Keep coordinate fallback label
@@ -81,8 +84,9 @@ async function onMapClick(lngLat: [number, number]): Promise<void> {
 function handleConfirm(): void {
   if (!pickedCoords.value) return
   const [lng, lat] = pickedCoords.value
+  const fallbackCoords = `Point (${lat.toFixed(4)}, ${lng.toFixed(4)})`
   emit('select', {
-    label: label.value.trim() || `Point (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+    label: customName.value.trim() || detectedLabel.value || fallbackCoords,
     latitude: lat,
     longitude: lng,
   })
@@ -102,19 +106,20 @@ function handleConfirm(): void {
 
       <div v-if="pickedCoords" class="field">
         <label class="field-label" for="picker-label">
-          Nom du lieu
+          Nom du point (optionnel)
           <Loader2 v-if="reversing" :size="16" :stroke-width="1.5" class="spin inline-spin" />
         </label>
         <input
           id="picker-label"
-          v-model="label"
+          v-model="customName"
           type="text"
           class="input"
-          maxlength="200"
-          placeholder="Étretat, belvédère"
+          maxlength="120"
+          :placeholder="detectedLabel || 'Ex. Belvédère, pause café...'"
         />
         <span class="field-hint mono">
           <MapPin :size="16" :stroke-width="1.5" class="inline-pin" />
+          <template v-if="detectedLabel">{{ detectedLabel }} · </template>
           {{ pickedCoords[1].toFixed(5) }}, {{ pickedCoords[0].toFixed(5) }}
         </span>
       </div>
