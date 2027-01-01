@@ -315,6 +315,7 @@ function updateRouteLayer(): void {
   if (existing) {
     existing.setData(geojson)
   } else {
+    map.addSource('tm-route', { type: 'geojson', data: geojson })
     map.addLayer({
       id: 'tm-route-casing',
       type: 'line',
