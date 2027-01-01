@@ -86,6 +86,25 @@ export function useCompass() {
     window.removeEventListener('deviceorientation', handleOrientation, true)
   }
 
+  async function requestPermission(): Promise<void> {
+    if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) return
+    const ctor = DeviceOrientationEvent as unknown as {
+      requestPermission?: () => Promise<'granted' | 'denied'>
+    }
+    if (typeof ctor.requestPermission === 'function') {
+      try {
+        const result = await ctor.requestPermission()
+        if (result === 'granted') {
+          start()
+        }
+      } catch {
+        // Ignore permission errors on unsupported or denied contexts
+      }
+      return
+    }
+    start()
+  }
+
   onUnmounted(() => {
     stop()
   })
@@ -94,5 +113,6 @@ export function useCompass() {
     heading,
     start,
     stop,
+    requestPermission,
   }
 }

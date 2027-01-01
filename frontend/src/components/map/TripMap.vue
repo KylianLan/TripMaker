@@ -13,6 +13,7 @@ import { useGps } from '@/composables/useGps'
 import { useCompass } from '@/composables/useCompass'
 import { useSettingsStore } from '@/stores/settings'
 import { AVOID_REASON_COLORS, AVOID_REASON_LABELS } from '@/utils/format'
+import { bearingDegrees, haversineMeters } from '@/utils/polyline'
 import { isFeatureTunnelOrUnderpass } from '@/utils/sunAndTunnel'
 import type {
   AvoidReasonCategory,
@@ -148,6 +149,46 @@ let tunnelExitTimer: number | null = null
 let activeDark = props.dark
 let smoothedAutoZoom: number | null = null
 let manualZoomUntil = 0
+let derivedCourseHeading: number | null = null
+let lastCourseRefPos: Coordinates | null = null
+let isUserInteracting = false
+let manualRotateStartBearing: number | null = null
+let flyTransitionUntil = 0
+let lastCompassEaseAt = 0
+let compassEaseTimer: number | null = null
+
+function shortestAngleDelta(fromDeg: number, toDeg: number): number {
+  let delta = ((((toDeg % 360) + 360) % 360) - (((fromDeg % 360) + 360) % 360))
+  if (delta > 180) delta -= 360
+  if (delta <= -180) delta += 360
+  return delta
+}
+
+function updateDerivedCourse(pos: Coordinates): void {
+  if (!lastCourseRefPos) {
+    lastCourseRefPos = pos
+    return
+  }
+  const dist = haversineMeters(
+    lastCourseRefPos.latitude,
+    lastCourseRefPos.longitude,
+    pos.latitude,
+    pos.longitude,
+  )
+  if (dist > 250) {
+    lastCourseRefPos = pos
+    return
+  }
+  if (dist >= 3.5) {
+    derivedCourseHeading = bearingDegrees(
+      lastCourseRefPos.latitude,
+      lastCourseRefPos.longitude,
+      pos.latitude,
+      pos.longitude,
+    )
+    lastCourseRefPos = pos
+  }
+}
 
 function computeSpeedAdaptiveZoom(speedMs?: number | null): number {
   const kmh = speedMs != null && !Number.isNaN(speedMs) && speedMs >= 0 ? speedMs * 3.6 : 0
@@ -805,19 +846,73 @@ function updateDraftPolygon(): void {
 }
 
 function resolveEffectiveHeading(pos: Coordinates | null): number | null {
-  if (!pos) return null
+  const compassValid = compass.heading.value != null && !Number.isNaN(compass.heading.value)
+  if (!pos) {
+    return compassValid ? (compass.heading.value as number) : null
+  }
   const gpsHeadingValid = pos.heading != null && !Number.isNaN(pos.heading)
   const isMoving = pos.speed != null && !Number.isNaN(pos.speed) && pos.speed >= 1.2
   if (isMoving && gpsHeadingValid) {
     return pos.heading as number
   }
-  if (compass.heading.value != null && !Number.isNaN(compass.heading.value)) {
-    return compass.heading.value
+  if (isMoving && derivedCourseHeading != null) {
+    return derivedCourseHeading
+  }
+  if (compassValid) {
+    return compass.heading.value as number
   }
   if (gpsHeadingValid && pos.heading !== 0) {
     return pos.heading as number
   }
+  if (derivedCourseHeading != null) {
+    return derivedCourseHeading
+  }
   return null
+}
+
+function syncFollowBearingFromCompass(): void {
+  if (!map || !mapReady.value || !following.value || !props.followUser) return
+  if (isUserInteracting || Date.now() < flyTransitionUntil) return
+  const pos = effectivePosition.value
+  if (!pos) return
+  const gpsHeadingValid = pos.heading != null && !Number.isNaN(pos.heading)
+  const isMoving = pos.speed != null && !Number.isNaN(pos.speed) && pos.speed >= 1.2
+  if (isMoving && (gpsHeadingValid || derivedCourseHeading != null)) return
+  const effHeading = resolveEffectiveHeading(pos)
+  if (effHeading == null) return
+  if (Math.abs(shortestAngleDelta(map.getBearing(), effHeading)) < 1.8) return
+
+  const elapsed = Date.now() - lastCompassEaseAt
+  if (elapsed < 80) {
+    if (compassEaseTimer === null) {
+      compassEaseTimer = window.setTimeout(() => {
+        compassEaseTimer = null
+        syncFollowBearingFromCompass()
+      }, 80 - elapsed)
+    }
+    return
+  }
+
+  if (compassEaseTimer !== null) {
+    clearTimeout(compassEaseTimer)
+    compassEaseTimer = null
+  }
+  lastCompassEaseAt = Date.now()
+  const targetZoom =
+    Date.now() >= manualZoomUntil
+      ? (smoothedAutoZoom ?? computeSpeedAdaptiveZoom(pos.speed))
+      : map.getZoom()
+  map.easeTo({
+    center: [pos.longitude, pos.latitude],
+    bearing: effHeading,
+    pitch: activeFollowPitch.value,
+    padding: computeNavPadding(),
+    zoom: targetZoom,
+    duration: 140,
+    easing: (t) => t,
+  })
+  hasFollowedOnce = true
+  hasCenteredOnUser = true
 }
 
 function updateUserCone(): void {
@@ -898,7 +993,7 @@ function updateUserPuck(): void {
     return
   }
 
-  const { latitude, longitude, heading, speed } = pos
+  const { latitude, longitude, speed } = pos
   if (!userMarker) {
     const el = document.createElement('div')
     if (props.variant === 'game') {
@@ -921,13 +1016,13 @@ function updateUserPuck(): void {
     userMarker.setLngLat([longitude, latitude])
   }
 
+  updateDerivedCourse(pos)
   updateUserCone()
   checkTunnelAtPosition(pos)
 
   if (following.value && props.followUser) {
-    const isMoving = speed != null && !Number.isNaN(speed) && speed >= 1.2
-    const nextBearing =
-      isMoving && heading != null && !Number.isNaN(heading) ? heading : map.getBearing()
+    const effHeading = resolveEffectiveHeading(pos)
+    const nextBearing = effHeading != null ? effHeading : map.getBearing()
     const targetZoom = computeSpeedAdaptiveZoom(speed)
     smoothedAutoZoom =
       smoothedAutoZoom == null ? targetZoom : smoothedAutoZoom * 0.75 + targetZoom * 0.25
@@ -964,19 +1059,22 @@ function zoomOut(): void {
 
 async function recenter(): Promise<void> {
   if (!map) return
+  void compass.requestPermission()
   manualZoomUntil = 0
   const targetDetailPitch = props.tiltOnCenter && !props.drawingMode ? DETAIL_CENTER_PITCH : 0
   if (effectivePosition.value) {
-    const { latitude, longitude, heading, speed } = effectivePosition.value
+    const { latitude, longitude, speed } = effectivePosition.value
     following.value = props.followUser
     if (props.followUser) {
       hasFollowedOnce = true
       const targetZoom = computeSpeedAdaptiveZoom(speed)
       smoothedAutoZoom = targetZoom
+      const effHeading = resolveEffectiveHeading(effectivePosition.value)
+      flyTransitionUntil = Date.now() + 620
       map.flyTo({
         center: [longitude, latitude],
         zoom: targetZoom,
-        bearing: heading != null && !Number.isNaN(heading) ? heading : map.getBearing(),
+        bearing: effHeading != null ? effHeading : map.getBearing(),
         pitch: activeFollowPitch.value,
         padding: computeNavPadding(),
         duration: 600,
@@ -1007,13 +1105,12 @@ async function recenter(): Promise<void> {
     if (props.followUser) {
       smoothedAutoZoom = targetZoom
       hasFollowedOnce = true
+      const effHeading = resolveEffectiveHeading(coords)
+      flyTransitionUntil = Date.now() + 620
       map.flyTo({
         center: [coords.longitude, coords.latitude],
         zoom: targetZoom,
-        bearing:
-          coords.heading != null && !Number.isNaN(coords.heading)
-            ? coords.heading
-            : map.getBearing(),
+        bearing: effHeading != null ? effHeading : map.getBearing(),
         pitch: activeFollowPitch.value,
         padding: computeNavPadding(),
         duration: 600,
@@ -1074,6 +1171,12 @@ async function initMap(): Promise<void> {
     attributionControl: { compact: true },
   })
 
+  map.on('movestart', (e) => {
+    if (e.originalEvent) {
+      isUserInteracting = true
+    }
+  })
+
   map.on('dragstart', (e) => {
     if (e.originalEvent) {
       following.value = false
@@ -1086,13 +1189,36 @@ async function initMap(): Promise<void> {
     }
   })
 
-  map.on('rotate', () => {
+  map.on('rotatestart', (e) => {
+    if (e.originalEvent) {
+      manualRotateStartBearing = map?.getBearing() ?? 0
+      if (typeof MouseEvent !== 'undefined' && e.originalEvent instanceof MouseEvent) {
+        following.value = false
+      }
+    }
+  })
+
+  map.on('rotate', (e) => {
+    if (
+      e.originalEvent &&
+      manualRotateStartBearing !== null &&
+      map &&
+      Math.abs(shortestAngleDelta(manualRotateStartBearing, map.getBearing())) >= 18
+    ) {
+      following.value = false
+      manualRotateStartBearing = null
+    }
     mapBearing.value = map?.getBearing() ?? 0
     emit('bearingChange', mapBearing.value)
     updateUserCone()
   })
 
+  map.on('rotateend', () => {
+    manualRotateStartBearing = null
+  })
+
   map.on('moveend', () => {
+    isUserInteracting = false
     emitCurrentBounds()
   })
 
@@ -1146,7 +1272,15 @@ watch(
   () => props.pitch3d,
   () => {
     if (!map || !mapReady.value) return
+    flyTransitionUntil = Date.now() + 380
+    const followActive = props.followUser && following.value && effectivePosition.value
     map.easeTo({
+      ...(followActive && effectivePosition.value
+        ? {
+            center: [effectivePosition.value.longitude, effectivePosition.value.latitude] as [number, number],
+            bearing: resolveEffectiveHeading(effectivePosition.value) ?? map.getBearing(),
+          }
+        : {}),
       pitch: activeFollowPitch.value,
       padding: props.followUser && following.value ? computeNavPadding() : { top: 0, bottom: 0, left: 0, right: 0 },
       duration: 360,
@@ -1162,7 +1296,10 @@ watch(() => props.stops, () => {
 watch(() => props.avoidZones, () => updateAvoidZonesLayer(), { deep: true })
 watch(() => [props.draftVertices, props.draftColor], () => updateDraftPolygon(), { deep: true })
 watch(effectivePosition, () => updateUserPuck(), { deep: true })
-watch(() => compass.heading.value, () => updateUserCone())
+watch(() => compass.heading.value, () => {
+  updateUserCone()
+  syncFollowBearingFromCompass()
+})
 watch(following, (val) => {
   emit('followingChange', val)
 }, { immediate: true })
@@ -1230,6 +1367,10 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  if (compassEaseTimer !== null) {
+    clearTimeout(compassEaseTimer)
+    compassEaseTimer = null
+  }
   if (tunnelExitTimer !== null) {
     clearTimeout(tunnelExitTimer)
     tunnelExitTimer = null
