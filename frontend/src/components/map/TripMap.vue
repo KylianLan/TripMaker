@@ -483,10 +483,10 @@ function computeNavPadding(): { top: number; bottom: number; left: number; right
   const h = containerRef.value?.clientHeight ?? 640
   if (props.variant === 'game') {
     return {
-      top: 110,
-      bottom: props.pitch3d
-        ? Math.round(Math.max(170, Math.min(280, h * 0.33)))
-        : Math.round(Math.max(130, Math.min(210, h * 0.24))),
+      top: props.pitch3d
+        ? Math.round(Math.max(220, Math.min(380, h * 0.44)))
+        : Math.round(Math.max(160, Math.min(280, h * 0.34))),
+      bottom: Math.round(Math.max(100, Math.min(132, h * 0.14))),
       left: 0,
       right: 0,
     }
@@ -985,7 +985,7 @@ function updateUserPuck(): void {
     if (props.variant === 'game') {
       el.className = 'tm-user-puck tm-user-puck-game'
       el.innerHTML =
-        '<div class="tm-user-cone tm-user-cone-game"><svg class="tm-game-arrow" width="42" height="42" viewBox="0 0 40 40" aria-hidden="true"><polygon points="20,2 35,35 20,26" fill="#1f5c43" stroke="#fdfbf7" stroke-width="2.2" stroke-linejoin="round"/><polygon points="20,2 5,35 20,26" fill="#4fb384" stroke="#fdfbf7" stroke-width="2.2" stroke-linejoin="round"/></svg></div>'
+        '<div class="tm-user-cone tm-user-cone-game"><svg class="tm-game-arrow" width="46" height="46" viewBox="0 0 44 44" aria-hidden="true"><polygon points="22,31 7,39 7,34 22,26" fill="#2c2721" stroke="#0f0d0a" stroke-width="1.2" stroke-linejoin="round"/><polygon points="22,31 37,39 37,34 22,26" fill="#0f0d0a" stroke="#0f0d0a" stroke-width="1.2" stroke-linejoin="round"/><polygon points="22,3 37,34 22,26" fill="#1f1b16" stroke="#fdfbf7" stroke-width="1.8" stroke-linejoin="round"/><polygon points="22,3 7,34 22,26" fill="#4a443c" stroke="#fdfbf7" stroke-width="1.8" stroke-linejoin="round"/><line x1="22" y1="4.5" x2="22" y2="25.5" stroke="rgba(253,251,247,0.38)" stroke-width="1.2" stroke-linecap="round"/></svg></div>'
     } else {
       el.className = 'tm-user-puck'
       el.innerHTML = '<div class="tm-user-cone"></div><div class="tm-user-dot"></div>'
@@ -1607,7 +1607,7 @@ defineExpose({
   justify-content: center;
   transform-origin: 50% 50%;
   z-index: 2;
-  filter: drop-shadow(0 2px 5px rgba(18, 17, 15, 0.34));
+  filter: drop-shadow(0 4px 6px rgba(18, 17, 15, 0.38));
 }
 
 :deep(.tm-game-arrow) {
