@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { isTauri } from '@/utils/platform'
 
 const routes: RouteRecordRaw[] = [
   {
@@ -36,7 +37,7 @@ const routes: RouteRecordRaw[] = [
     path: '/live',
     name: 'live-map',
     component: () => import('@/views/LiveMapView.vue'),
-    meta: { layout: 'nav', title: 'Carte live' },
+    meta: { layout: 'nav', title: 'Carte live', tauriOnly: true },
   },
   {
     path: '/trips/:id',
@@ -99,6 +100,10 @@ router.beforeEach(async (to) => {
 
   if (auth.user && !auth.isVerified && !to.meta.allowUnverified) {
     return { path: '/verify-email' }
+  }
+
+  if (to.meta.tauriOnly && !isTauri()) {
+    return { path: '/' }
   }
 
   return true

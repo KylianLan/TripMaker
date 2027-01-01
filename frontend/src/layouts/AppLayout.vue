@@ -6,6 +6,7 @@ import BrandLogo from '@/components/common/BrandLogo.vue'
 import { useFriendsStore } from '@/stores/friends'
 import { useLiveStore } from '@/stores/live'
 import { useTripsStore } from '@/stores/trips'
+import { isTauri } from '@/utils/platform'
 import { lockScroll, unlockScroll } from '@/utils/scrollLock'
 
 const route = useRoute()
@@ -20,9 +21,10 @@ let scrollLocked = false
 const title = computed(() => String(route.meta.title ?? 'TripMaker'))
 const showBack = computed(() => Boolean(route.meta.showBack))
 
+const showLiveMap = isTauri()
 const pendingTripsCount = computed(() => tripsStore.pendingInvitations.length)
 const pendingFriendsCount = computed(() => friendsStore.incoming.length)
-const pendingLiveSyncCount = computed(() => liveStore.totalPendingSync)
+const pendingLiveSyncCount = computed(() => (showLiveMap ? liveStore.totalPendingSync : 0))
 const totalBadges = computed(
   () => pendingTripsCount.value + pendingFriendsCount.value + pendingLiveSyncCount.value,
 )
@@ -62,7 +64,9 @@ onUnmounted(() => {
 
 const tabs = computed(() => [
   { name: 'trips', to: '/', label: 'Voyages', icon: Map, badge: pendingTripsCount.value },
-  { name: 'live-map', to: '/live', label: 'Carte live', icon: Radio, badge: pendingLiveSyncCount.value },
+  ...(showLiveMap
+    ? [{ name: 'live-map', to: '/live', label: 'Carte live', icon: Radio, badge: pendingLiveSyncCount.value }]
+    : []),
   { name: 'generate', to: '/generate', label: 'Générer', icon: Compass, badge: 0 },
   { name: 'friends', to: '/friends', label: 'Amis', icon: Users, badge: pendingFriendsCount.value },
   { name: 'profile', to: '/profile', label: 'Profil', icon: User, badge: 0 },
