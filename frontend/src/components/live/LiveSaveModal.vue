@@ -77,19 +77,19 @@ function handleSave(): void {
     title="Fin de l’enregistrement"
     @close="emit('close')"
   >
-    <div :class="['save-body', { 'live-dark-scope': dark }]">
+    <div class="save-body">
       <div class="stats-grid">
         <div class="stat-card">
           <span class="stat-val mono">{{ formatDistance(live.distanceMeters) }}</span>
-          <span class="stat-lbl">distance</span>
+          <span class="stat-lbl">Distance</span>
         </div>
         <div class="stat-card">
           <span class="stat-val mono">{{ formatDuration(live.durationSeconds) }}</span>
-          <span class="stat-lbl">durée</span>
+          <span class="stat-lbl">Durée</span>
         </div>
         <div class="stat-card">
           <span class="stat-val mono">{{ live.averageSpeedKmh }} km/h</span>
-          <span class="stat-lbl">vitesse moy.</span>
+          <span class="stat-lbl">Vitesse moy.</span>
         </div>
       </div>
 
@@ -101,7 +101,7 @@ function handleSave(): void {
           type="text"
           class="input"
           maxlength="180"
-          placeholder="Ex : Balade des volcans"
+          placeholder="Balade des volcans"
         />
       </div>
 
@@ -109,7 +109,7 @@ function handleSave(): void {
         <div>
           <div class="archive-title">Archiver directement dans mes souvenirs</div>
           <div class="archive-sub">
-            Désactivé : apparaît tout de suite dans Voyages. Activé : archivé dans les souvenirs passés.
+            Désactivé : visible dans Voyages · Activé : archivé dans les souvenirs passés
           </div>
         </div>
         <ToggleSwitch
@@ -142,18 +142,7 @@ function handleSave(): void {
 .save-body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-}
-
-.live-dark-scope {
-  --surface: var(--nav-card);
-  --surface-raised: var(--nav-raised);
-  --text: var(--nav-text);
-  --text-secondary: var(--nav-secondary);
-  --text-muted: var(--nav-muted);
-  --border: var(--nav-border);
-  --border-strong: rgba(239, 233, 222, 0.22);
-  --accent: var(--nav-accent);
+  gap: 16px;
 }
 
 .stats-grid {
@@ -170,7 +159,7 @@ function handleSave(): void {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
 }
 
 .stat-val {
@@ -180,7 +169,7 @@ function handleSave(): void {
 }
 
 .stat-lbl {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 

@@ -199,7 +199,7 @@ function handleStartRecord(): void {
     avoidTolls: activeAvoidTolls.value,
     initialPosition: currentPosition.value,
   })
-  settings.notify('Enregistrement démarré.', 'success', 2000)
+  settings.notify('Enregistrement démarré', 'success', 2000)
 }
 
 function handleStopRecord(): void {
@@ -217,7 +217,7 @@ function handleCloseSaveModal(): void {
 async function handleDiscardRecording(): Promise<void> {
   saveModalOpen.value = false
   await liveRecording.discardRecording()
-  settings.notify('Trajet supprimé.', 'info')
+  settings.notify('Trajet supprimé', 'info')
 }
 
 async function handleSaveRecording(payload: {
@@ -235,14 +235,14 @@ async function handleSaveRecording(payload: {
     if (!res.queuedOffline && res.trip) {
       settings.notify(
         payload.archiveDirectly
-          ? 'Trajet archivé dans vos souvenirs.'
-          : 'Trajet enregistré dans vos voyages.',
+          ? 'Trajet archivé dans vos souvenirs'
+          : 'Trajet enregistré dans vos voyages',
         'success',
         4000,
       )
     }
   } catch (err) {
-    settings.notify(extractApiError(err, 'Impossible d’enregistrer le trajet.').message, 'danger')
+    settings.notify(extractApiError(err, 'Impossible d’enregistrer le trajet').message, 'danger')
   } finally {
     savingTrip.value = false
   }
@@ -325,7 +325,7 @@ async function handleOpenReport(): Promise<void> {
     try {
       currentPosition.value = await gps.getCurrentPosition()
     } catch {
-      settings.notify('Position GPS requise pour publier un signalement.', 'warning')
+      settings.notify('Position GPS requise pour publier un signalement', 'warning')
       return
     }
   }
@@ -337,7 +337,7 @@ async function handleSubmitReport(payload: {
   note: string
 }): Promise<void> {
   if (!currentPosition.value) {
-    settings.notify('Position GPS indisponible.', 'warning')
+    settings.notify('Position GPS indisponible', 'warning')
     return
   }
   try {
@@ -345,7 +345,7 @@ async function handleSubmitReport(payload: {
     reportModalOpen.value = false
   } catch (err) {
     settings.notify(
-      extractApiError(err, 'Impossible de publier le signalement.').message,
+      extractApiError(err, 'Impossible de publier le signalement').message,
       'danger',
     )
   }
@@ -356,7 +356,7 @@ async function handleDeleteReport(reportId: number): Promise<void> {
     await liveReports.removeReport(reportId)
   } catch (err) {
     settings.notify(
-      extractApiError(err, 'Impossible de supprimer le signalement.').message,
+      extractApiError(err, 'Impossible de supprimer le signalement').message,
       'danger',
     )
   }
@@ -375,7 +375,7 @@ onMounted(async () => {
     if (liveStore.status === 'review') {
       saveModalOpen.value = true
     } else {
-      settings.notify('Session d’enregistrement restaurée (en pause).', 'info')
+      settings.notify('Session d’enregistrement restaurée en pause', 'info')
     }
   }
 
@@ -427,8 +427,6 @@ onUnmounted(() => {
         @bearing-change="mapBearing = $event"
         @delete-report="handleDeleteReport"
       />
-
-      <div class="game-vignette" :class="{ 'vignette-light': !isDarkMode }" aria-hidden="true" />
 
       <div v-if="gpsError && !navStore.isSimulating" class="gps-banner">
         {{ gpsError }}
@@ -533,8 +531,9 @@ onUnmounted(() => {
   position: relative;
   width: 100%;
   height: 100%;
-  background: #0a100e;
+  background: var(--nav-bg);
   overflow: hidden;
+  transition: background-color 280ms var(--ease);
 }
 
 .live-screen-light {
@@ -547,50 +546,34 @@ onUnmounted(() => {
   height: 100% !important;
 }
 
-.game-vignette {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 4;
-  background: radial-gradient(
-    ellipse at center,
-    transparent 56%,
-    rgba(6, 12, 10, 0.42) 100%
-  );
-}
-
-.game-vignette.vignette-light {
-  background: radial-gradient(
-    ellipse at center,
-    transparent 65%,
-    rgba(31, 27, 22, 0.14) 100%
-  );
-}
-
 .gps-banner {
   position: absolute;
-  top: calc(74px + var(--safe-top));
+  top: calc(72px + var(--safe-top));
   left: 12px;
   right: 12px;
   max-width: 640px;
   margin: 0 auto;
   z-index: 25;
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: var(--radius-control);
-  background: rgba(28, 26, 24, 0.94);
+  background: var(--nav-card);
   border: 1px solid rgba(212, 150, 58, 0.45);
   color: var(--nav-warning);
   font-size: 13px;
   text-align: center;
+  box-shadow: var(--shadow-hud-dark);
+}
+
+.live-screen-light .gps-banner {
+  background: var(--warning-soft);
+  border-color: rgba(154, 99, 17, 0.24);
+  color: var(--warning);
+  box-shadow: var(--shadow-hud-light);
 }
 
 .arrival-text {
   font-size: 14px;
   line-height: 1.5;
-  color: var(--nav-secondary);
-}
-
-.live-screen-light .arrival-text {
   color: var(--text-secondary);
 }
 </style>

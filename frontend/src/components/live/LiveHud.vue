@@ -110,7 +110,7 @@ const formattedTimer = computed(() => {
           title="Quitter l’itinéraire"
           @click="emit('exitRoute')"
         >
-          <X :size="18" :stroke-width="1.75" />
+          <X :size="18" :stroke-width="1.5" />
         </button>
       </div>
 
@@ -121,7 +121,7 @@ const formattedTimer = computed(() => {
       />
 
       <div v-if="nav.offRoute || nav.rerouting" class="hud-alert">
-        {{ nav.rerouting ? 'Recalcul de l’itinéraire…' : 'Hors itinéraire — recalcul' }}
+        {{ nav.rerouting ? 'Recalcul de l’itinéraire' : 'Hors itinéraire — recalcul' }}
       </div>
 
       <div class="tool-strip">
@@ -132,7 +132,7 @@ const formattedTimer = computed(() => {
           title="Retour"
           @click="emit('back')"
         >
-          <ArrowLeft :size="16" :stroke-width="1.75" />
+          <ArrowLeft :size="16" :stroke-width="1.5" />
         </button>
         <div class="tool-spacer" />
         <button
@@ -142,8 +142,8 @@ const formattedTimer = computed(() => {
           :aria-label="settings.voiceEnabled ? 'Couper la voix' : 'Activer la voix'"
           @click="settings.setVoiceEnabled(!settings.voiceEnabled)"
         >
-          <Volume2 v-if="settings.voiceEnabled" :size="16" :stroke-width="1.75" />
-          <VolumeX v-else :size="16" :stroke-width="1.75" />
+          <Volume2 v-if="settings.voiceEnabled" :size="16" :stroke-width="1.5" />
+          <VolumeX v-else :size="16" :stroke-width="1.5" />
         </button>
         <button
           type="button"
@@ -168,8 +168,8 @@ const formattedTimer = computed(() => {
             :style="{ transform: `rotate(${-bearing}deg)` }"
             aria-hidden="true"
           >
-            <polygon points="12,3 15.5,12 12,10.5 8.5,12" fill="#ef4444" />
-            <polygon points="12,21 15.5,12 12,13.5 8.5,12" :fill="dark ? '#c4bcb0' : '#5e554a'" />
+            <polygon points="12,3 15.5,12 12,10.5 8.5,12" fill="#d93829" />
+            <polygon points="12,21 15.5,12 12,13.5 8.5,12" :fill="dark ? '#a39a8e' : '#7b7266'" />
           </svg>
         </button>
       </div>
@@ -183,13 +183,13 @@ const formattedTimer = computed(() => {
         title="Retour"
         @click="emit('back')"
       >
-        <ArrowLeft :size="18" :stroke-width="1.75" />
+        <ArrowLeft :size="18" :stroke-width="1.5" />
       </button>
 
       <button type="button" class="search-trigger" @click="emit('openRoute')">
-        <Search :size="16" :stroke-width="1.75" class="search-icon" />
+        <Search :size="16" :stroke-width="1.5" class="search-icon" />
         <span class="search-label">
-          {{ destinationLabel || 'Choisir un itinéraire…' }}
+          {{ destinationLabel || 'Choisir un itinéraire' }}
         </span>
       </button>
 
@@ -218,19 +218,19 @@ const formattedTimer = computed(() => {
           :style="{ transform: `rotate(${-bearing}deg)` }"
           aria-hidden="true"
         >
-          <polygon points="12,3 15.5,12 12,10.5 8.5,12" fill="#ef4444" />
-          <polygon points="12,21 15.5,12 12,13.5 8.5,12" :fill="dark ? '#d1d5db' : '#5e554a'" />
+          <polygon points="12,3 15.5,12 12,10.5 8.5,12" fill="#d93829" />
+          <polygon points="12,21 15.5,12 12,13.5 8.5,12" :fill="dark ? '#a39a8e' : '#7b7266'" />
         </svg>
       </button>
     </div>
 
     <div v-if="isOffline || live.totalPendingSync > 0" class="status-pills">
       <span v-if="isOffline" class="status-pill is-offline">
-        <WifiOff :size="13" :stroke-width="2" />
+        <WifiOff :size="14" :stroke-width="1.5" />
         Hors-ligne — trace enregistrée localement
       </span>
       <span v-else-if="live.totalPendingSync > 0" class="status-pill is-sync mono">
-        {{ live.totalPendingSync }} élément(s) en attente de synchro
+        {{ live.totalPendingSync }} en attente de synchro
       </span>
     </div>
   </header>
@@ -258,14 +258,14 @@ const formattedTimer = computed(() => {
         </div>
       </div>
 
-      <Transition name="fade-up">
+      <Transition name="slide-up">
         <button
           v-if="showRecenter"
           type="button"
           class="recenter-pill"
           @click="emit('recenter')"
         >
-          <LocateFixed :size="16" :stroke-width="1.75" />
+          <LocateFixed :size="16" :stroke-width="1.5" />
           <span>Recentrer</span>
         </button>
       </Transition>
@@ -276,7 +276,7 @@ const formattedTimer = computed(() => {
       <div v-if="isRecordingActive" class="rec-strip">
         <div class="rec-badge" :class="{ paused: live.status === 'paused' }">
           <span class="rec-dot" aria-hidden="true" />
-          <span>{{ live.status === 'paused' ? 'PAUSE' : 'REC' }}</span>
+          <span>{{ live.status === 'paused' ? 'En pause' : 'Enregistrement' }}</span>
         </div>
         <span class="rec-metric mono">{{ formattedTimer }}</span>
         <span class="rec-sep">·</span>
@@ -301,8 +301,8 @@ const formattedTimer = computed(() => {
             :aria-label="nav.isPaused ? 'Reprendre simulation' : 'Pause simulation'"
             @click="emit('toggleSimPause')"
           >
-            <Play v-if="nav.isPaused" :size="13" :stroke-width="2" />
-            <Pause v-else :size="13" :stroke-width="2" />
+            <Play v-if="nav.isPaused" :size="14" :stroke-width="1.5" />
+            <Pause v-else :size="14" :stroke-width="1.5" />
           </button>
           <button
             v-for="sp in speeds"
@@ -321,7 +321,7 @@ const formattedTimer = computed(() => {
           class="sim-launch-chip"
           @click="emit('startSim')"
         >
-          <Play :size="12" :stroke-width="2" />
+          <Play :size="14" :stroke-width="1.5" />
           Simuler
         </button>
       </div>
@@ -334,7 +334,7 @@ const formattedTimer = computed(() => {
             class="dock-btn dock-rec"
             @click="emit('startRecord')"
           >
-            <Circle :size="16" :stroke-width="2" fill="currentColor" />
+            <Circle :size="16" :stroke-width="1.5" fill="currentColor" />
             <span>Enregistrer</span>
           </button>
         </template>
@@ -344,8 +344,8 @@ const formattedTimer = computed(() => {
             class="dock-btn"
             @click="live.status === 'recording' ? emit('pauseRecord') : emit('resumeRecord')"
           >
-            <Pause v-if="live.status === 'recording'" :size="16" :stroke-width="1.75" />
-            <Play v-else :size="16" :stroke-width="1.75" />
+            <Pause v-if="live.status === 'recording'" :size="16" :stroke-width="1.5" />
+            <Play v-else :size="16" :stroke-width="1.5" />
             <span>{{ live.status === 'recording' ? 'Pause' : 'Reprendre' }}</span>
           </button>
           <button
@@ -353,7 +353,7 @@ const formattedTimer = computed(() => {
             class="dock-btn dock-stop"
             @click="emit('stopRecord')"
           >
-            <Square :size="15" :stroke-width="2" fill="currentColor" />
+            <Square :size="16" :stroke-width="1.5" fill="currentColor" />
             <span>Stop</span>
           </button>
         </template>
@@ -364,8 +364,8 @@ const formattedTimer = computed(() => {
           :class="{ 'dock-accent': isGuiding }"
           @click="emit('openRoute')"
         >
-          <Navigation v-if="isGuiding" :size="16" :stroke-width="1.75" />
-          <Route v-else :size="16" :stroke-width="1.75" />
+          <Navigation v-if="isGuiding" :size="16" :stroke-width="1.5" />
+          <Route v-else :size="16" :stroke-width="1.5" />
           <span>Itinéraire</span>
         </button>
 
@@ -375,7 +375,7 @@ const formattedTimer = computed(() => {
           aria-label="Signaler sur la route"
           @click="emit('openReport')"
         >
-          <AlertTriangle :size="16" :stroke-width="1.75" />
+          <AlertTriangle :size="16" :stroke-width="1.5" />
           <span>Signaler</span>
         </button>
       </div>
@@ -398,7 +398,7 @@ const formattedTimer = computed(() => {
 }
 
 .roam-top-row {
-  max-width: 680px;
+  max-width: 640px;
   width: 100%;
   margin: 0 auto;
   display: flex;
@@ -411,27 +411,28 @@ const formattedTimer = computed(() => {
   width: 44px;
   height: 44px;
   flex-shrink: 0;
-  border-radius: 12px;
-  border: 1px solid rgba(94, 252, 193, 0.22);
-  background: rgba(14, 20, 18, 0.88);
-  backdrop-filter: blur(10px);
-  color: #f3f7f5;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--nav-border);
+  background: var(--nav-card);
+  color: var(--nav-text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
+  box-shadow: var(--shadow-hud-dark);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 500;
+  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 
 .roam-icon-btn.active {
-  border-color: rgba(0, 229, 153, 0.65);
-  color: #5efcc1;
+  background: var(--nav-raised);
+  border-color: rgba(79, 179, 132, 0.45);
+  color: var(--nav-accent);
 }
 
 .live-light .roam-icon-btn {
-  background: rgba(253, 251, 247, 0.94);
-  border-color: var(--border-strong);
+  background: var(--surface);
+  border-color: var(--border);
   color: var(--text);
   box-shadow: var(--shadow-hud-light);
 }
@@ -446,28 +447,28 @@ const formattedTimer = computed(() => {
   flex: 1;
   min-width: 0;
   height: 44px;
-  padding: 0 14px;
-  border-radius: 12px;
-  border: 1px solid rgba(94, 252, 193, 0.22);
-  background: rgba(14, 20, 18, 0.88);
-  backdrop-filter: blur(10px);
-  color: #f3f7f5;
+  padding: 0 12px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--nav-border);
+  background: var(--nav-card);
+  color: var(--nav-text);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   text-align: left;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
+  box-shadow: var(--shadow-hud-dark);
+  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
 }
 
 .live-light .search-trigger {
-  background: rgba(253, 251, 247, 0.94);
-  border-color: var(--border-strong);
+  background: var(--surface);
+  border-color: var(--border);
   color: var(--text);
   box-shadow: var(--shadow-hud-light);
 }
 
 .search-icon {
-  color: #5efcc1;
+  color: var(--nav-accent);
   flex-shrink: 0;
 }
 
@@ -481,7 +482,11 @@ const formattedTimer = computed(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  opacity: 0.92;
+  color: var(--nav-secondary);
+}
+
+.live-light .search-label {
+  color: var(--text-secondary);
 }
 
 .compass-needle {
@@ -490,12 +495,12 @@ const formattedTimer = computed(() => {
 
 /* Guiding top stack */
 .guiding-stack {
-  max-width: 680px;
+  max-width: 640px;
   width: 100%;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .maneuver-card {
@@ -503,12 +508,13 @@ const formattedTimer = computed(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 14px;
+  padding: 12px 16px;
   border-radius: var(--radius-panel);
-  background: #0d2a23;
-  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: var(--nav-banner);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   color: #f4f7f5;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+  box-shadow: var(--shadow-hud-dark);
+  transition: background-color 280ms var(--ease), color 280ms var(--ease);
 }
 
 .maneuver-card.has-lanes {
@@ -517,16 +523,18 @@ const formattedTimer = computed(() => {
 }
 
 .live-light .maneuver-card {
-  background: #0369a1;
-  border-color: rgba(255, 255, 255, 0.25);
+  background: var(--accent);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
   box-shadow: var(--shadow-hud-light);
 }
 
 .maneuver-icon {
   width: 44px;
   height: 44px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -536,27 +544,31 @@ const formattedTimer = computed(() => {
 .maneuver-body {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .maneuver-dist {
   font-size: 24px;
   font-weight: 600;
   line-height: 1.08;
+  color: #ffffff;
 }
 
 .maneuver-instruction {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
-  opacity: 0.92;
+  color: rgba(255, 255, 255, 0.9);
   line-height: 1.3;
 }
 
 .hud-square-btn {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-control);
   border: none;
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.14);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
@@ -564,14 +576,20 @@ const formattedTimer = computed(() => {
   flex-shrink: 0;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .hud-square-btn:hover {
+    background: rgba(255, 255, 255, 0.24);
+  }
+}
+
 .hud-alert {
   pointer-events: auto;
-  padding: 7px 12px;
-  border-radius: 10px;
-  background: #f59e0b;
+  padding: 8px 16px;
+  border-radius: var(--radius-control);
+  background: var(--nav-warning);
   color: #12110f;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   text-align: center;
 }
 
@@ -589,31 +607,36 @@ const formattedTimer = computed(() => {
 .tool-pill {
   height: 36px;
   min-width: 36px;
-  padding: 0 10px;
-  border-radius: 10px;
-  border: 1px solid rgba(94, 252, 193, 0.2);
-  background: rgba(14, 20, 18, 0.84);
-  backdrop-filter: blur(8px);
-  color: #f3f7f5;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--nav-border);
+  background: var(--nav-card);
+  color: var(--nav-text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
+  box-shadow: var(--shadow-hud-dark);
 }
 
 .tool-pill.muted {
-  color: #9ca3af;
+  color: var(--nav-muted);
 }
 
 .live-light .tool-pill {
-  background: rgba(253, 251, 247, 0.94);
-  border-color: var(--border-strong);
+  background: var(--surface);
+  border-color: var(--border);
   color: var(--text);
+  box-shadow: var(--shadow-hud-light);
+}
+
+.live-light .tool-pill.muted {
+  color: var(--text-muted);
 }
 
 .status-pills {
-  max-width: 680px;
+  max-width: 640px;
   width: 100%;
   margin: 0 auto;
   display: flex;
@@ -624,22 +647,35 @@ const formattedTimer = computed(() => {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
+  gap: 8px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--radius-chip);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .status-pill.is-offline {
-  background: rgba(217, 119, 6, 0.92);
-  color: #111827;
+  background: var(--nav-warning);
+  color: #12110f;
+}
+
+.live-light .status-pill.is-offline {
+  background: var(--warning-soft);
+  border: 1px solid rgba(154, 99, 17, 0.24);
+  color: var(--warning);
 }
 
 .status-pill.is-sync {
-  background: rgba(14, 20, 18, 0.88);
-  border: 1px solid rgba(94, 252, 193, 0.35);
-  color: #5efcc1;
+  background: var(--nav-card);
+  border: 1px solid var(--nav-border);
+  color: var(--nav-secondary);
+}
+
+.live-light .status-pill.is-sync {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
 }
 
 /* Bottom HUD */
@@ -654,9 +690,9 @@ const formattedTimer = computed(() => {
 }
 
 .floating-row {
-  max-width: 680px;
+  max-width: 640px;
   width: 100%;
-  margin: 0 auto 10px;
+  margin: 0 auto 12px;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -675,97 +711,120 @@ const formattedTimer = computed(() => {
   height: 48px;
   border-radius: 50%;
   background: #ffffff;
-  border: 4px solid #dc2626;
-  color: #111827;
+  border: 4px solid var(--nav-speed-sign);
+  color: #12110f;
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
+  line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
+  box-shadow: var(--shadow-hud-dark);
+  flex-shrink: 0;
 }
 
 .speed-gauge {
-  min-width: 60px;
-  height: 54px;
+  min-width: 56px;
+  height: 48px;
   padding: 0 12px;
-  border-radius: 14px;
-  background: rgba(14, 20, 18, 0.92);
-  border: 1px solid rgba(94, 252, 193, 0.32);
-  color: #f4f7f5;
+  border-radius: var(--radius-card);
+  background: var(--nav-card);
+  border: 1px solid var(--nav-border);
+  color: var(--nav-text);
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-hud-dark);
+  transition: background-color 220ms var(--ease), border-color 220ms var(--ease), color 220ms var(--ease);
 }
 
 .live-light .speed-gauge {
-  background: rgba(253, 251, 247, 0.95);
-  border-color: var(--border-strong);
+  background: var(--surface);
+  border-color: var(--border);
   color: var(--text);
   box-shadow: var(--shadow-hud-light);
 }
 
 .speed-gauge.is-over {
-  background: #991b1b;
-  border-color: #ef4444;
+  background: var(--nav-speed-over);
+  border-color: var(--nav-speed-sign);
   color: #ffffff;
 }
 
 .speed-val {
-  font-size: 22px;
-  font-weight: 700;
+  font-size: 18px;
+  font-weight: 600;
   line-height: 1;
 }
 
 .speed-unit {
-  font-size: 10px;
-  font-weight: 600;
-  opacity: 0.72;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.1;
+  opacity: 0.78;
 }
 
 .recenter-pill {
   pointer-events: auto;
-  height: 40px;
-  padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(0, 229, 153, 0.55);
-  background: rgba(14, 20, 18, 0.9);
-  color: #5efcc1;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: var(--radius-control);
+  border: 1px solid rgba(79, 179, 132, 0.45);
+  background: var(--nav-card);
+  color: var(--nav-accent);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shadow-hud-dark);
+  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 
 .live-light .recenter-pill {
-  background: rgba(253, 251, 247, 0.95);
-  border-color: var(--accent);
+  background: var(--surface);
+  border-color: rgba(31, 92, 67, 0.25);
   color: var(--accent);
+  box-shadow: var(--shadow-hud-light);
+}
+
+.recenter-pill:active {
+  background: var(--nav-raised);
+}
+
+.live-light .recenter-pill:active {
+  background: var(--surface-raised);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .recenter-pill:hover {
+    background: var(--nav-raised);
+  }
+  .live-light .recenter-pill:hover {
+    background: var(--surface-raised);
+  }
 }
 
 .dock {
   pointer-events: auto;
-  max-width: 680px;
+  max-width: 640px;
   width: 100%;
   margin: 0 auto;
-  padding: 10px;
-  border-radius: 18px;
-  background: rgba(14, 20, 18, 0.92);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(94, 252, 193, 0.2);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.44);
+  padding: 12px;
+  border-radius: var(--radius-panel);
+  background: var(--nav-card);
+  border: 1px solid var(--nav-border);
+  box-shadow: var(--shadow-hud-dark);
   display: flex;
   flex-direction: column;
   gap: 8px;
+  transition: background-color 280ms var(--ease), border-color 280ms var(--ease);
 }
 
 .live-light .dock {
-  background: rgba(253, 251, 247, 0.96);
-  border-color: var(--border-strong);
+  background: var(--surface);
+  border-color: var(--border);
   box-shadow: var(--shadow-hud-light);
 }
 
@@ -773,32 +832,40 @@ const formattedTimer = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: rgba(0, 229, 153, 0.1);
-  border: 1px solid rgba(0, 229, 153, 0.24);
-  color: #f3f7f5;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background: var(--nav-raised);
+  border: 1px solid var(--nav-border);
+  color: var(--nav-text);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .live-light .rec-strip {
-  background: var(--accent-soft);
-  border-color: rgba(31, 92, 67, 0.2);
+  background: var(--surface-raised);
+  border-color: var(--border);
   color: var(--text);
 }
 
 .rec-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  font-weight: 700;
-  color: #f87171;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--nav-danger);
+}
+
+.live-light .rec-badge {
+  color: var(--danger);
 }
 
 .rec-badge.paused {
-  color: #fbbf24;
+  color: var(--nav-warning);
+}
+
+.live-light .rec-badge.paused {
+  color: var(--warning);
 }
 
 .rec-dot {
@@ -833,8 +900,8 @@ const formattedTimer = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 4px 6px;
-  color: #e5e7eb;
+  padding: 4px;
+  color: var(--nav-text);
   font-size: 13px;
 }
 
@@ -845,17 +912,17 @@ const formattedTimer = computed(() => {
 .guide-stats {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .guide-val {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .guide-eta {
-  color: #5efcc1;
-  font-weight: 600;
+  color: var(--nav-accent);
+  font-weight: 500;
 }
 
 .live-light .guide-eta {
@@ -872,28 +939,34 @@ const formattedTimer = computed(() => {
 .sim-launch-chip {
   height: 28px;
   padding: 0 8px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.08);
-  color: #f3f7f5;
-  font-size: 11px;
-  font-weight: 600;
+  border-radius: var(--radius-chip);
+  border: 1px solid var(--nav-border);
+  background: var(--nav-raised);
+  color: var(--nav-secondary);
+  font-size: 12px;
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
 .sim-chip.active {
-  background: #38bdf8;
-  border-color: #38bdf8;
-  color: #08121a;
+  background: var(--nav-accent);
+  border-color: var(--nav-accent);
+  color: var(--nav-bg);
 }
 
 .live-light .sim-chip,
 .live-light .sim-launch-chip {
-  border-color: var(--border-strong);
+  border-color: var(--border);
   background: var(--surface-raised);
-  color: var(--text);
+  color: var(--text-secondary);
+}
+
+.live-light .sim-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
 }
 
 .actions-row {
@@ -906,81 +979,77 @@ const formattedTimer = computed(() => {
   flex: 1;
   min-width: 0;
   height: 44px;
-  padding: 0 10px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.08);
-  color: #f3f7f5;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--nav-border);
+  background: var(--nav-raised);
+  color: var(--nav-text);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   white-space: nowrap;
+  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 
 .live-light .dock-btn {
-  border-color: var(--border-strong);
+  border-color: var(--border);
   background: var(--surface-raised);
   color: var(--text);
 }
 
+.dock-btn:active {
+  background: var(--nav-active);
+}
+
+.live-light .dock-btn:active {
+  background: var(--surface-active);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dock-btn:hover {
+    background: var(--nav-active);
+  }
+  .live-light .dock-btn:hover {
+    background: var(--surface-active);
+  }
+}
+
 .dock-rec {
-  background: #00e599;
-  border-color: #00e599;
-  color: #062116;
+  background: var(--nav-accent);
+  border-color: var(--nav-accent);
+  color: var(--nav-bg);
 }
 
 .live-light .dock-rec {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fdfbf7;
+  color: var(--accent-text);
 }
 
 .dock-stop {
-  background: rgba(220, 38, 38, 0.22);
-  border-color: rgba(239, 68, 68, 0.45);
-  color: #fca5a5;
+  background: rgba(224, 97, 85, 0.14);
+  border-color: rgba(224, 97, 85, 0.3);
+  color: var(--nav-danger);
 }
 
 .live-light .dock-stop {
   background: var(--danger-soft);
-  border-color: rgba(184, 50, 39, 0.28);
+  border-color: rgba(184, 50, 39, 0.22);
   color: var(--danger);
 }
 
 .dock-accent {
-  background: rgba(56, 189, 248, 0.2);
-  border-color: rgba(56, 189, 248, 0.5);
-  color: #7dd3fc;
+  background: var(--nav-accent-soft);
+  border-color: rgba(79, 179, 132, 0.32);
+  color: var(--nav-accent);
 }
 
 .live-light .dock-accent {
-  background: #e0f2fe;
-  border-color: #0284c7;
-  color: #0369a1;
-}
-
-.dock-report {
-  border-color: rgba(245, 158, 11, 0.42);
-  color: #fcd34d;
-}
-
-.live-light .dock-report {
-  background: var(--warning-soft);
-  border-color: rgba(154, 99, 17, 0.3);
-  color: var(--warning);
-}
-
-.fade-up-enter-active,
-.fade-up-leave-active {
-  transition: opacity 180ms var(--ease), transform 180ms var(--ease);
-}
-
-.fade-up-enter-from,
-.fade-up-leave-to {
-  opacity: 0;
-  transform: translateY(8px);
+  background: var(--accent-soft);
+  border-color: rgba(31, 92, 67, 0.22);
+  color: var(--accent);
 }
 </style>

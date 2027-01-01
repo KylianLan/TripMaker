@@ -141,7 +141,7 @@ async function fetchPreview(): Promise<void> {
     })
   } catch (err) {
     preview.value = null
-    previewError.value = extractApiError(err, 'Impossible de calculer cet itinéraire.').message
+    previewError.value = extractApiError(err, 'Impossible de calculer cet itinéraire').message
   } finally {
     previewLoading.value = false
   }
@@ -189,12 +189,12 @@ function handleLaunch(simulate: boolean): void {
     title="Choisir un itinéraire"
     @close="emit('close')"
   >
-    <div :class="['route-sheet', { 'live-dark-scope': dark }]">
+    <div class="route-sheet">
       <!-- Origin -->
       <div class="origin-block">
         <div v-if="!useCustomOrigin" class="origin-gps-row">
           <div class="origin-gps-info">
-            <LocateFixed :size="16" :stroke-width="1.75" class="accent-icon" />
+            <LocateFixed :size="16" :stroke-width="1.5" class="accent-icon" />
             <div>
               <div class="origin-title">Départ : Ma position actuelle</div>
               <div v-if="!currentPosition" class="origin-warn">
@@ -247,7 +247,7 @@ function handleLaunch(simulate: boolean): void {
               aria-label="Monter l’étape"
               @click="moveWaypoint(idx, -1)"
             >
-              <ArrowUp :size="15" :stroke-width="1.75" />
+              <ArrowUp :size="16" :stroke-width="1.5" />
             </button>
             <button
               type="button"
@@ -256,7 +256,7 @@ function handleLaunch(simulate: boolean): void {
               aria-label="Descendre l’étape"
               @click="moveWaypoint(idx, 1)"
             >
-              <ArrowDown :size="15" :stroke-width="1.75" />
+              <ArrowDown :size="16" :stroke-width="1.5" />
             </button>
             <button
               type="button"
@@ -264,7 +264,7 @@ function handleLaunch(simulate: boolean): void {
               aria-label="Supprimer l’étape"
               @click="removeWaypoint(wp.id)"
             >
-              <Trash2 :size="15" :stroke-width="1.75" />
+              <Trash2 :size="16" :stroke-width="1.5" />
             </button>
           </div>
         </div>
@@ -276,7 +276,7 @@ function handleLaunch(simulate: boolean): void {
         class="add-wp-btn"
         @click="addWaypoint"
       >
-        <Plus :size="15" :stroke-width="2" />
+        <Plus :size="16" :stroke-width="1.5" />
         Ajouter une étape intermédiaire
       </button>
 
@@ -330,8 +330,8 @@ function handleLaunch(simulate: boolean): void {
 
       <!-- Preview summary -->
       <div v-if="previewLoading" class="preview-box">
-        <Loader2 :size="16" :stroke-width="1.75" class="spin" />
-        <span>Calcul de l’itinéraire…</span>
+        <Loader2 :size="16" :stroke-width="1.5" class="spin" />
+        <span>Calcul de l’itinéraire</span>
       </div>
       <div v-else-if="previewError" class="preview-box preview-error">
         {{ previewError }}
@@ -339,11 +339,11 @@ function handleLaunch(simulate: boolean): void {
       <div v-else-if="preview" class="preview-box preview-ready">
         <div class="preview-stat">
           <span class="preview-val mono">{{ formatDistance(preview.total_distance_meters) }}</span>
-          <span class="preview-lbl">distance</span>
+          <span class="preview-lbl">Distance</span>
         </div>
         <div class="preview-stat">
           <span class="preview-val mono">{{ formatDuration(preview.total_duration_seconds) }}</span>
-          <span class="preview-lbl">durée estimée</span>
+          <span class="preview-lbl">Durée estimée</span>
         </div>
       </div>
     </div>
@@ -354,7 +354,7 @@ function handleLaunch(simulate: boolean): void {
         :disabled="!preview || previewLoading"
         @click="handleLaunch(true)"
       >
-        <Play :size="15" :stroke-width="1.75" />
+        <Play :size="16" :stroke-width="1.5" />
         Simuler
       </AppButton>
       <AppButton
@@ -372,20 +372,7 @@ function handleLaunch(simulate: boolean): void {
 .route-sheet {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-}
-
-.live-dark-scope {
-  --surface: var(--nav-card);
-  --surface-raised: var(--nav-raised);
-  --surface-active: var(--nav-active);
-  --text: var(--nav-text);
-  --text-secondary: var(--nav-secondary);
-  --text-muted: var(--nav-muted);
-  --border: var(--nav-border);
-  --border-strong: rgba(239, 233, 222, 0.22);
-  --accent: var(--nav-accent);
-  --accent-soft: var(--nav-accent-soft);
+  gap: 16px;
 }
 
 .origin-block {
@@ -398,8 +385,8 @@ function handleLaunch(simulate: boolean): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 12px;
+  padding: 12px;
   border-radius: var(--radius-control);
   background: var(--surface-raised);
   border: 1px solid var(--border);
@@ -408,7 +395,7 @@ function handleLaunch(simulate: boolean): void {
 .origin-gps-info {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -425,13 +412,13 @@ function handleLaunch(simulate: boolean): void {
 
 .origin-warn {
   font-size: 12px;
-  color: var(--nav-warning);
+  color: var(--warning);
 }
 
 .origin-custom {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .link-btn {
@@ -439,7 +426,7 @@ function handleLaunch(simulate: boolean): void {
   background: transparent;
   color: var(--accent);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   padding: 4px;
   align-self: flex-start;
   cursor: pointer;
@@ -448,7 +435,7 @@ function handleLaunch(simulate: boolean): void {
 .waypoints-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .waypoint-row {
@@ -469,9 +456,9 @@ function handleLaunch(simulate: boolean): void {
 }
 
 .wp-btn {
-  width: 34px;
+  width: 36px;
   height: 36px;
-  border-radius: 8px;
+  border-radius: var(--radius-chip);
   border: 1px solid var(--border);
   background: var(--surface-raised);
   color: var(--text-secondary);
@@ -488,15 +475,11 @@ function handleLaunch(simulate: boolean): void {
   color: var(--danger);
 }
 
-.live-dark-scope .wp-del {
-  color: var(--nav-danger);
-}
-
 .add-wp-btn {
   align-self: flex-start;
-  height: 34px;
+  height: 36px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   border: 1px dashed var(--border-strong);
   background: transparent;
   color: var(--accent);
@@ -504,7 +487,7 @@ function handleLaunch(simulate: boolean): void {
   font-weight: 500;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .options-group {
@@ -518,7 +501,7 @@ function handleLaunch(simulate: boolean): void {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: var(--radius-control);
   background: var(--surface-raised);
   border: 1px solid var(--border);
@@ -548,7 +531,7 @@ function handleLaunch(simulate: boolean): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   padding: 12px;
   border-radius: var(--radius-control);
   background: var(--surface-raised);
@@ -565,7 +548,7 @@ function handleLaunch(simulate: boolean): void {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
 }
 
 .preview-val {
@@ -575,17 +558,13 @@ function handleLaunch(simulate: boolean): void {
 }
 
 .preview-lbl {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
 .preview-error {
   color: var(--danger);
-  border-color: rgba(184, 50, 39, 0.35);
-}
-
-.live-dark-scope .preview-error {
-  color: var(--nav-danger);
+  border-color: rgba(184, 50, 39, 0.3);
 }
 
 .spin {

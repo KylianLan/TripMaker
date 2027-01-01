@@ -33,18 +33,18 @@ const DETAIL_CENTER_PITCH = 40
 const REPORT_META: Record<LiveReportCategory, { label: string; color: string; svg: string }> = {
   slowdown: {
     label: 'Ralentissement',
-    color: '#d97706',
-    svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    color: '#9a6311',
+    svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   },
   danger: {
     label: 'Danger',
-    color: '#dc2626',
-    svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+    color: '#b83227',
+    svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
   },
   roadworks: {
     label: 'Travaux',
-    color: '#ea580c',
-    svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+    color: '#a84d1a',
+    svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
   },
 }
 
@@ -315,21 +315,13 @@ function updateRouteLayer(): void {
   if (existing) {
     existing.setData(geojson)
   } else {
-    const isGame = props.variant === 'game'
-    map.addSource('tm-route', { type: 'geojson', data: geojson })
     map.addLayer({
       id: 'tm-route-casing',
       type: 'line',
       source: 'tm-route',
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-color': isGame
-          ? props.dark
-            ? '#081826'
-            : '#f8fafc'
-          : props.dark
-            ? '#12110f'
-            : '#fdfbf7',
+        'line-color': props.dark ? '#12110f' : '#fdfbf7',
         'line-width': props.followUser
           ? ['interpolate', ['linear'], ['zoom'], 10, 9, 14, 15, 17, 22]
           : props.dark
@@ -344,13 +336,7 @@ function updateRouteLayer(): void {
       source: 'tm-route',
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-color': isGame
-          ? props.dark
-            ? '#38bdf8'
-            : '#0284c7'
-          : props.dark
-            ? '#4fb384'
-            : '#1f5c43',
+        'line-color': props.dark ? '#4fb384' : '#1f5c43',
         'line-width': props.followUser
           ? ['interpolate', ['linear'], ['zoom'], 10, 5.5, 14, 10, 17, 15]
           : props.dark
@@ -389,10 +375,10 @@ function updateLiveTrackLayer(): void {
       source: 'tm-live-track',
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-color': props.dark ? '#00e599' : '#059669',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 11, 15, 18, 18, 26],
-        'line-opacity': props.dark ? 0.36 : 0.28,
-        'line-blur': 6,
+        'line-color': props.dark ? '#12110f' : '#fdfbf7',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 6.5, 15, 10.5, 18, 14],
+        'line-opacity': 0.9,
+        'line-blur': 0,
       },
     })
     map.addLayer({
@@ -401,7 +387,7 @@ function updateLiveTrackLayer(): void {
       source: 'tm-live-track',
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-color': props.dark ? '#5efcc1' : '#10b981',
+        'line-color': props.dark ? '#6cc79b' : '#2b7a57',
         'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3.5, 15, 6, 18, 8.5],
         'line-opacity': 0.96,
       },
@@ -999,7 +985,7 @@ function updateUserPuck(): void {
     if (props.variant === 'game') {
       el.className = 'tm-user-puck tm-user-puck-game'
       el.innerHTML =
-        '<div class="tm-user-cone tm-user-cone-game"><svg class="tm-game-arrow" width="42" height="42" viewBox="0 0 40 40" aria-hidden="true"><polygon points="20,2 35,35 20,26" fill="#00c985" stroke="#071510" stroke-width="2.5" stroke-linejoin="round"/><polygon points="20,2 5,35 20,26" fill="#5efcc1" stroke="#071510" stroke-width="2.5" stroke-linejoin="round"/></svg></div><div class="tm-game-pulse"></div>'
+        '<div class="tm-user-cone tm-user-cone-game"><svg class="tm-game-arrow" width="42" height="42" viewBox="0 0 40 40" aria-hidden="true"><polygon points="20,2 35,35 20,26" fill="#1f5c43" stroke="#fdfbf7" stroke-width="2.2" stroke-linejoin="round"/><polygon points="20,2 5,35 20,26" fill="#4fb384" stroke="#fdfbf7" stroke-width="2.2" stroke-linejoin="round"/></svg></div>'
     } else {
       el.className = 'tm-user-puck'
       el.innerHTML = '<div class="tm-user-cone"></div><div class="tm-user-dot"></div>'
@@ -1125,7 +1111,7 @@ async function recenter(): Promise<void> {
       })
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Impossible de récupérer la position GPS.'
+    const message = err instanceof Error ? err.message : 'Impossible de récupérer la position GPS'
     settings.notify(message, 'warning')
   } finally {
     locating.value = false
@@ -1621,42 +1607,20 @@ defineExpose({
   justify-content: center;
   transform-origin: 50% 50%;
   z-index: 2;
-  filter: drop-shadow(0 0 10px rgba(0, 229, 153, 0.72));
+  filter: drop-shadow(0 2px 5px rgba(18, 17, 15, 0.34));
 }
 
 :deep(.tm-game-arrow) {
   display: block;
 }
 
-:deep(.tm-game-pulse) {
-  position: absolute;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: rgba(0, 229, 153, 0.22);
-  border: 1.5px solid rgba(94, 252, 193, 0.55);
-  animation: tm-radar-pulse 2.2s ease-out infinite;
-  pointer-events: none;
-}
-
-@keyframes tm-radar-pulse {
-  0% {
-    transform: scale(0.75);
-    opacity: 0.9;
-  }
-  100% {
-    transform: scale(1.7);
-    opacity: 0;
-  }
-}
-
 :deep(.tm-report-pin) {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  border: 2.5px solid #fdfbf7;
-  color: #ffffff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  border: 2px solid #fdfbf7;
+  color: #fdfbf7;
+  box-shadow: 0 2px 8px rgba(18, 17, 15, 0.28);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1674,7 +1638,7 @@ defineExpose({
 
 :deep(.tm-report-popup-title) {
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 :deep(.tm-report-popup-note) {
@@ -1689,14 +1653,14 @@ defineExpose({
 }
 
 :deep(.tm-report-popup-del) {
-  margin-top: 6px;
+  margin-top: 4px;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-chip);
   border: 1px solid rgba(184, 50, 39, 0.3);
   background: #faeae8;
   color: #b83227;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
 }
 </style>

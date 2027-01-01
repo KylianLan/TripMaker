@@ -31,9 +31,9 @@ const options: {
   ttl: string
   color: string
 }[] = [
-  { value: 'slowdown', label: 'Ralentissement', ttl: 'Visible 30 min', color: '#d97706' },
-  { value: 'danger', label: 'Danger', ttl: 'Visible 2 h', color: '#dc2626' },
-  { value: 'roadworks', label: 'Travaux', ttl: 'Visible 24 h', color: '#ea580c' },
+  { value: 'slowdown', label: 'Ralentissement', ttl: 'Visible 30 min', color: '#9a6311' },
+  { value: 'danger', label: 'Danger', ttl: 'Visible 2 h', color: '#b83227' },
+  { value: 'roadworks', label: 'Travaux', ttl: 'Visible 24 h', color: '#a84d1a' },
 ]
 
 watch(
@@ -59,9 +59,9 @@ function handleSubmit(): void {
     title="Signaler sur la route"
     @close="emit('close')"
   >
-    <div :class="['report-body', { 'live-dark-scope': dark }]">
+    <div class="report-body">
       <p class="report-intro">
-        Visible par tous les utilisateurs de l’instance à votre position actuelle.
+        Visible par tous les voyageurs de l’instance à votre position actuelle
       </p>
 
       <div class="report-grid" role="radiogroup" aria-label="Type de signalement">
@@ -77,9 +77,9 @@ function handleSubmit(): void {
           @click="selected = opt.value"
         >
           <span class="report-icon" :style="{ background: opt.color }">
-            <Clock v-if="opt.value === 'slowdown'" :size="18" :stroke-width="2" />
-            <AlertTriangle v-else-if="opt.value === 'danger'" :size="18" :stroke-width="2" />
-            <Wrench v-else :size="18" :stroke-width="2" />
+            <Clock v-if="opt.value === 'slowdown'" :size="18" :stroke-width="1.5" />
+            <AlertTriangle v-else-if="opt.value === 'danger'" :size="18" :stroke-width="1.5" />
+            <Wrench v-else :size="18" :stroke-width="1.5" />
           </span>
           <span class="report-label">{{ opt.label }}</span>
           <span class="report-ttl">{{ opt.ttl }}</span>
@@ -94,7 +94,7 @@ function handleSubmit(): void {
           type="text"
           class="input"
           maxlength="160"
-          placeholder="Ex : gravillons, voie droite bloquée…"
+          placeholder="Gravillons, voie bloquée"
         />
       </div>
     </div>
@@ -114,17 +114,7 @@ function handleSubmit(): void {
 .report-body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-}
-
-.live-dark-scope {
-  --surface: var(--nav-card);
-  --surface-raised: var(--nav-raised);
-  --text: var(--nav-text);
-  --text-secondary: var(--nav-secondary);
-  --text-muted: var(--nav-muted);
-  --border: var(--nav-border);
-  --border-strong: rgba(239, 233, 222, 0.22);
+  gap: 16px;
 }
 
 .report-intro {
@@ -143,36 +133,37 @@ function handleSubmit(): void {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 12px 8px;
-  border-radius: 12px;
-  border: 2px solid var(--border);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
   background: var(--surface-raised);
   color: var(--text);
   text-align: center;
+  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
 }
 
 .report-card.active {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface);
 }
 
 .report-icon {
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
-  color: #ffffff;
+  color: #fdfbf7;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
 .report-label {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .report-ttl {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 </style>
