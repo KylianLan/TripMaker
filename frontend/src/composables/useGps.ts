@@ -94,9 +94,21 @@ export function useGps() {
   async function watchPosition(
     onUpdate: (coords: Coordinates) => void,
     onError?: (message: string) => void,
+    minIntervalMs = 3000,
   ): Promise<void> {
     await clearWatch()
     error.value = null
+    let lastEmitAt = 0
+
+    function emitPosition(coords: Coordinates): void {
+      const now = Date.now()
+      if (lastEmitAt !== 0 && now - lastEmitAt < minIntervalMs) {
+        return
+      }
+      lastEmitAt = now
+      position.value = coords
+      onUpdate(coords)
+    }
 
     if (isTauri() && (isAndroid() || isIOS())) {
       try {
@@ -109,7 +121,7 @@ export function useGps() {
         }
         const geo = await import('@tauri-apps/plugin-geolocation')
         tauriWatchId = await geo.watchPosition(
-          { enableHighAccuracy: true, timeout: 10000, maximumAge: 2000 },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 3000 },
           (pos, err) => {
             if (err) {
               const msg = mapGeoError(err)
@@ -118,16 +130,14 @@ export function useGps() {
               return
             }
             if (pos) {
-              const coords: Coordinates = {
+              emitPosition({
                 latitude: pos.coords.latitude,
                 longitude: pos.coords.longitude,
                 heading: pos.coords.heading ?? null,
                 speed: pos.coords.speed ?? null,
                 accuracy: pos.coords.accuracy ?? null,
                 timestamp: pos.timestamp,
-              }
-              position.value = coords
-              onUpdate(coords)
+              })
             }
           },
         )
@@ -146,23 +156,21 @@ export function useGps() {
 
     webWatchId = navigator.geolocation.watchPosition(
       (pos) => {
-        const coords: Coordinates = {
+        emitPosition({
           latitude: pos.coords.latitude,
           longitude: pos.coords.longitude,
           heading: pos.coords.heading ?? null,
           speed: pos.coords.speed ?? null,
           accuracy: pos.coords.accuracy ?? null,
           timestamp: pos.timestamp,
-        }
-        position.value = coords
-        onUpdate(coords)
+        })
       },
       (err) => {
         const msg = mapGeoError(err)
         error.value = msg
         onError?.(msg)
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 2000 },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 3000 },
     )
   }
 
