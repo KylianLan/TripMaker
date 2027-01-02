@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   Bell,
   CheckCircle2,
@@ -7,10 +7,8 @@ import {
   EyeOff,
   Monitor,
   Moon,
-  RefreshCw,
   Server,
   Sun,
-  Trash2,
   Volume2,
   XCircle,
 } from 'lucide-vue-next'
@@ -18,18 +16,13 @@ import AppButton from '@/components/common/AppButton.vue'
 import ServerConfigModal from '@/components/common/ServerConfigModal.vue'
 import ToggleSwitch from '@/components/common/ToggleSwitch.vue'
 import { ensureNotificationPermission } from '@/composables/useNotifications'
-import { useOfflineSync } from '@/composables/useOfflineSync'
 import { useAuthStore } from '@/stores/auth'
-import { useOfflineStore } from '@/stores/offline'
 import { type ThemeMode, useSettingsStore } from '@/stores/settings'
 import type { LlmProvider } from '@/types'
 import { extractApiError } from '@/utils/errors'
-import { formatDateTime, formatDistance, formatTransportMode } from '@/utils/format'
 
 const auth = useAuthStore()
 const settings = useSettingsStore()
-const offlineStore = useOfflineStore()
-const { listOfflineTrips, removeOfflineTrip, syncOffline } = useOfflineSync()
 
 const themeOptions: { value: ThemeMode; label: string; icon: typeof Sun }[] = [
   { value: 'light', label: 'Mode clair', icon: Sun },
@@ -135,20 +128,6 @@ async function testConnection(): Promise<void> {
   }
 }
 
-async function handleSyncOffline(): Promise<void> {
-  try {
-    await syncOffline()
-    settings.notify('Stockage hors-ligne synchronisé', 'success')
-  } catch (err) {
-    settings.notify(extractApiError(err, 'Synchronisation impossible').message, 'warning')
-  }
-}
-
-async function handleRemoveOffline(id: number): Promise<void> {
-  await removeOfflineTrip(id)
-  settings.notify('Voyage retiré du stockage local', 'info')
-}
-
 async function toggleNotifications(): Promise<void> {
   const next = !settings.notificationsEnabled
   settings.setNotificationsEnabled(next)
@@ -159,10 +138,6 @@ async function toggleNotifications(): Promise<void> {
     }
   }
 }
-
-onMounted(() => {
-  void listOfflineTrips()
-})
 </script>
 
 <template>
@@ -352,49 +327,6 @@ onMounted(() => {
       </div>
     </section>
 
-    <!-- Offline trips manager -->
-    <section class="card panel">
-      <div class="panel-head">
-        <h2>Voyages hors-ligne</h2>
-        <AppButton
-          variant="secondary"
-          size="sm"
-          :loading="offlineStore.syncing"
-          @click="handleSyncOffline"
-        >
-          <RefreshCw :size="16" :stroke-width="1.5" />
-          Synchroniser
-        </AppButton>
-      </div>
-      <p v-if="offlineStore.lastSyncAt" class="row-sub mono">
-        Dernière synchronisation : {{ formatDateTime(offlineStore.lastSyncAt) }}
-      </p>
-
-      <p v-if="offlineStore.cachedTrips.length === 0" class="muted-note">
-        Aucun voyage enregistré localement
-      </p>
-      <ul v-else class="offline-list">
-        <li v-for="item in offlineStore.cachedTrips" :key="item.id" class="offline-row">
-          <RouterLink :to="`/trips/${item.id}`" class="offline-link">
-            <span class="row-title">{{ item.title }}</span>
-            <span class="row-sub mono">
-              {{ formatTransportMode(item.transport_mode) }}
-              · {{ formatDistance(item.total_distance_meters) }}
-              <template v-if="item.has_tiles"> · Carte incluse</template>
-            </span>
-          </RouterLink>
-          <button
-            type="button"
-            class="del-btn"
-            aria-label="Supprimer la copie hors-ligne"
-            @click="handleRemoveOffline(item.id)"
-          >
-            <Trash2 :size="16" :stroke-width="1.5" />
-          </button>
-        </li>
-      </ul>
-    </section>
-
     <ServerConfigModal :open="showServerModal" @close="showServerModal = false" />
   </div>
 </template>
@@ -574,53 +506,5 @@ onMounted(() => {
 
 .status-fail {
   color: var(--danger);
-}
-
-.offline-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.offline-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px;
-  border-radius: var(--radius-control);
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
-}
-
-.offline-link {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  text-decoration: none;
-  min-width: 0;
-  flex: 1;
-}
-
-.del-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-chip);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .del-btn:hover {
-    color: var(--danger);
-    background: var(--danger-soft);
-  }
 }
 </style>
