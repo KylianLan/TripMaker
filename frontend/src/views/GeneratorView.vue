@@ -5,6 +5,7 @@ import {
   AlertCircle,
   Ban,
   Building2,
+  ChevronDown,
   Droplets,
   Home,
   Landmark,
@@ -111,6 +112,15 @@ function toggleTheme(theme: TripTheme): void {
     return
   }
   selectedThemes.value = [...selectedThemes.value, theme]
+}
+
+function pickAutoThemes(count = 2): TripTheme[] {
+  const pool = TRIP_THEMES.map((t) => t.value)
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[pool[i], pool[j]] = [pool[j], pool[i]]
+  }
+  return pool.slice(0, Math.min(count, 4))
 }
 
 const showZoneModal = ref(false)
@@ -288,6 +298,9 @@ async function handleGenerate(): Promise<void> {
   formError.value = null
   const finalEnd = isLoop.value ? startPlace.value : endPlace.value
 
+  const themesToSend =
+    selectedThemes.value.length > 0 ? selectedThemes.value : pickAutoThemes(2)
+
   const parsed = generateTripSchema.safeParse({
     transport_mode: mode.value,
     car_capacity: mode.value === 'car' ? carCapacity.value : undefined,
@@ -296,7 +309,7 @@ async function handleGenerate(): Promise<void> {
     max_distance_km: limitDistance.value ? maxDistanceKm.value : null,
     max_duration_minutes: limitDuration.value ? maxDurationMinutes.value : null,
     avoid_zones: avoidZones.value,
-    themes: selectedThemes.value,
+    themes: themesToSend,
     avoid_highways: mode.value !== 'bike' ? avoidHighways.value : false,
     avoid_tolls: mode.value !== 'bike' ? avoidTolls.value : false,
     custom_stops: customStops.value.map((s) => ({
@@ -468,21 +481,28 @@ const existingZonesForEditor = (): AvoidZone[] =>
 
       <!-- Advanced settings toggle -->
       <section class="card form-section advanced-toggle-card">
-        <div class="advanced-toggle-row">
+        <button
+          type="button"
+          class="advanced-toggle-row"
+          :aria-expanded="showAdvanced"
+          @click="showAdvanced = !showAdvanced"
+        >
           <div class="advanced-toggle-left">
             <SlidersHorizontal :size="18" :stroke-width="1.5" class="advanced-icon" />
             <div>
               <h2>Paramètres avancés</h2>
               <p class="section-sub">
-                Thèmes, distance/temps max, zones à éviter et points de passage
+                Thèmes, points de passage, distance/temps max et zones à éviter
               </p>
             </div>
           </div>
-          <ToggleSwitch
-            v-model="showAdvanced"
-            aria-label="Paramètres avancés"
+          <ChevronDown
+            :size="20"
+            :stroke-width="1.5"
+            class="advanced-chevron"
+            :class="{ rotated: showAdvanced }"
           />
-        </div>
+        </button>
       </section>
 
       <Transition name="skeleton-handoff">
@@ -492,7 +512,7 @@ const existingZonesForEditor = (): AvoidZone[] =>
             <div class="section-head">
               <div>
                 <h2>Thèmes du voyage</h2>
-                <p class="section-sub">Optionnel — choisissez jusqu’à 4 ambiances</p>
+                <p class="section-sub">Optionnel — sélection automatique si vide (jusqu’à 4 ambiances)</p>
               </div>
               <span v-if="selectedThemes.length > 0" class="section-count mono">
                 {{ selectedThemes.length }} / 4
@@ -513,6 +533,70 @@ const existingZonesForEditor = (): AvoidZone[] =>
                 <span>{{ theme.label }}</span>
               </button>
             </div>
+          </section>
+
+          <!-- Custom must-visit waypoints -->
+          <section class="card form-section">
+            <div class="section-head">
+              <div>
+                <h2>Points de passage manuels</h2>
+                <p class="section-sub">Optionnel — jusqu’à 5 étapes imposées sur le trajet</p>
+              </div>
+              <AppButton
+                variant="secondary"
+                size="sm"
+                :disabled="customStops.length >= 5"
+                @click="showPointPicker = true"
+              >
+                <MapIcon :size="16" :stroke-width="1.5" />
+                Sur la carte
+              </AppButton>
+            </div>
+
+            <PlaceAutocomplete
+              v-if="customStops.length < 5"
+              id="gen-custom-stop"
+              :model-value="customStopDraft"
+              label="Ajouter un lieu"
+              placeholder="Ville, village ou site"
+              @update:model-value="addCustomStop"
+            />
+
+            <ul v-if="customStops.length > 0" class="zones-list">
+              <li
+                v-for="(stop, idx) in customStops"
+                :key="`${stop.latitude}-${stop.longitude}-${idx}`"
+                class="zone-row stop-row"
+              >
+                <div class="stop-row-head">
+                  <MapPin :size="16" :stroke-width="1.5" class="custom-pin" />
+                  <div class="zone-text">
+                    <span class="zone-label">{{ stop.placeLabel }}</span>
+                    <span class="zone-meta mono">{{ stop.latitude.toFixed(4) }}, {{ stop.longitude.toFixed(4) }}</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="zone-del"
+                    aria-label="Retirer le point de passage"
+                    @click="removeCustomStop(idx)"
+                  >
+                    <Trash2 :size="16" :stroke-width="1.5" />
+                  </button>
+                </div>
+                <input
+                  v-model="stop.customName"
+                  type="text"
+                  class="input stop-name-input"
+                  maxlength="120"
+                  placeholder="Nom personnalisé (optionnel)"
+                  aria-label="Nom personnalisé du point de passage"
+                />
+              </li>
+            </ul>
+            <p v-else class="empty-zones">
+              <MapPin :size="16" :stroke-width="1.5" />
+              Aucun point de passage imposé
+            </p>
           </section>
 
           <!-- Constraints -->
@@ -631,70 +715,6 @@ const existingZonesForEditor = (): AvoidZone[] =>
             <p v-else class="empty-zones">
               <ShieldAlert :size="16" :stroke-width="1.5" />
               Aucune zone exclue pour ce trajet
-            </p>
-          </section>
-
-          <!-- Custom must-visit waypoints -->
-          <section class="card form-section">
-            <div class="section-head">
-              <div>
-                <h2>Points de passage manuels</h2>
-                <p class="section-sub">Optionnel — jusqu’à 5 étapes imposées sur le trajet</p>
-              </div>
-              <AppButton
-                variant="secondary"
-                size="sm"
-                :disabled="customStops.length >= 5"
-                @click="showPointPicker = true"
-              >
-                <MapIcon :size="16" :stroke-width="1.5" />
-                Sur la carte
-              </AppButton>
-            </div>
-
-            <PlaceAutocomplete
-              v-if="customStops.length < 5"
-              id="gen-custom-stop"
-              :model-value="customStopDraft"
-              label="Ajouter un lieu"
-              placeholder="Ville, village ou site"
-              @update:model-value="addCustomStop"
-            />
-
-            <ul v-if="customStops.length > 0" class="zones-list">
-              <li
-                v-for="(stop, idx) in customStops"
-                :key="`${stop.latitude}-${stop.longitude}-${idx}`"
-                class="zone-row stop-row"
-              >
-                <div class="stop-row-head">
-                  <MapPin :size="16" :stroke-width="1.5" class="custom-pin" />
-                  <div class="zone-text">
-                    <span class="zone-label">{{ stop.placeLabel }}</span>
-                    <span class="zone-meta mono">{{ stop.latitude.toFixed(4) }}, {{ stop.longitude.toFixed(4) }}</span>
-                  </div>
-                  <button
-                    type="button"
-                    class="zone-del"
-                    aria-label="Retirer le point de passage"
-                    @click="removeCustomStop(idx)"
-                  >
-                    <Trash2 :size="16" :stroke-width="1.5" />
-                  </button>
-                </div>
-                <input
-                  v-model="stop.customName"
-                  type="text"
-                  class="input stop-name-input"
-                  maxlength="120"
-                  placeholder="Nom personnalisé (optionnel)"
-                  aria-label="Nom personnalisé du point de passage"
-                />
-              </li>
-            </ul>
-            <p v-else class="empty-zones">
-              <MapPin :size="16" :stroke-width="1.5" />
-              Aucun point de passage imposé
             </p>
           </section>
         </div>
@@ -940,6 +960,13 @@ const existingZonesForEditor = (): AvoidZone[] =>
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .advanced-toggle-left {
@@ -952,6 +979,16 @@ const existingZonesForEditor = (): AvoidZone[] =>
 .advanced-icon {
   color: var(--text-muted);
   flex-shrink: 0;
+}
+
+.advanced-chevron {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: transform var(--t-fast) var(--ease);
+}
+
+.advanced-chevron.rotated {
+  transform: rotate(180deg);
 }
 
 .stop-row {
