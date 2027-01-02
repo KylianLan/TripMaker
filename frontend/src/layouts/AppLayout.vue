@@ -64,10 +64,10 @@ onUnmounted(() => {
 
 const tabs = computed(() => [
   { name: 'trips', to: '/', label: 'Voyages', icon: Map, badge: pendingTripsCount.value },
+  { name: 'generate', to: '/generate', label: 'Générer', icon: Compass, badge: 0 },
   ...(showLiveMap
     ? [{ name: 'live-map', to: '/live', label: 'Carte live', icon: Radio, badge: pendingLiveSyncCount.value }]
     : []),
-  { name: 'generate', to: '/generate', label: 'Générer', icon: Compass, badge: 0 },
   { name: 'friends', to: '/friends', label: 'Amis', icon: Users, badge: pendingFriendsCount.value },
   { name: 'profile', to: '/profile', label: 'Profil', icon: User, badge: 0 },
   { name: 'settings', to: '/settings', label: 'Paramètres', icon: Settings, badge: 0 },
