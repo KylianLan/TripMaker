@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { AlertTriangle, Clock, Wrench } from 'lucide-vue-next'
+import { computed, ref, watch } from 'vue'
+import { AlertTriangle, Clock, Radar, Wrench } from 'lucide-vue-next'
 import AppModal from '@/components/common/AppModal.vue'
 import AppButton from '@/components/common/AppButton.vue'
 import type { LiveReportCategory } from '@/types'
@@ -34,7 +34,16 @@ const options: {
   { value: 'slowdown', label: 'Ralentissement', ttl: 'Visible 30 min', color: '#9a6311' },
   { value: 'danger', label: 'Danger', ttl: 'Visible 2 h', color: '#b83227' },
   { value: 'roadworks', label: 'Travaux', ttl: 'Visible 24 h', color: '#a84d1a' },
+  { value: 'radar', label: 'Radar', ttl: 'Permanent', color: '#2d5a7b' },
 ]
+
+const isNoteDisabled = computed(() => selected.value === 'radar')
+
+watch(selected, (val) => {
+  if (val === 'radar') {
+    note.value = ''
+  }
+})
 
 watch(
   () => props.open,
@@ -47,7 +56,7 @@ watch(
 )
 
 function handleSubmit(): void {
-  emit('submit', { category: selected.value, note: note.value })
+  emit('submit', { category: selected.value, note: isNoteDisabled.value ? '' : note.value })
 }
 </script>
 
@@ -79,14 +88,15 @@ function handleSubmit(): void {
           <span class="report-icon" :style="{ background: opt.color }">
             <Clock v-if="opt.value === 'slowdown'" :size="18" :stroke-width="1.5" />
             <AlertTriangle v-else-if="opt.value === 'danger'" :size="18" :stroke-width="1.5" />
-            <Wrench v-else :size="18" :stroke-width="1.5" />
+            <Wrench v-else-if="opt.value === 'roadworks'" :size="18" :stroke-width="1.5" />
+            <Radar v-else :size="18" :stroke-width="1.5" />
           </span>
           <span class="report-label">{{ opt.label }}</span>
           <span class="report-ttl">{{ opt.ttl }}</span>
         </button>
       </div>
 
-      <div class="field">
+      <div class="field" :class="{ 'is-disabled': isNoteDisabled }">
         <label class="field-label" for="live-report-note">Note (optionnelle)</label>
         <input
           id="live-report-note"
@@ -94,7 +104,8 @@ function handleSubmit(): void {
           type="text"
           class="input"
           maxlength="160"
-          placeholder="Gravillons, voie bloquée"
+          :disabled="isNoteDisabled"
+          :placeholder="isNoteDisabled ? 'Indisponible pour les radars' : 'Gravillons, voie bloquée'"
         />
       </div>
     </div>
@@ -125,7 +136,7 @@ function handleSubmit(): void {
 
 .report-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
 }
 
@@ -165,5 +176,18 @@ function handleSubmit(): void {
 .report-ttl {
   font-size: 12px;
   color: var(--text-muted);
+}
+
+.field.is-disabled .field-label {
+  color: var(--text-muted);
+  opacity: 0.65;
+}
+
+.field.is-disabled .input:disabled {
+  background: var(--surface-active);
+  color: var(--text-muted);
+  border-color: var(--border);
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 </style>

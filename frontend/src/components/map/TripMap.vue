@@ -46,6 +46,11 @@ const REPORT_META: Record<LiveReportCategory, { label: string; color: string; sv
     color: '#a84d1a',
     svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
   },
+  radar: {
+    label: 'Radar',
+    color: '#2d5a7b',
+    svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/><path d="M4 6h.01"/><path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/><path d="M12 18h.01"/><path d="M17.99 11.66A6 6 0 0 1 15.77 16.67"/><circle cx="12" cy="12" r="2"/><path d="m13.41 10.59 5.66-5.66"/></svg>',
+  },
 }
 
 const props = withDefaults(
@@ -398,7 +403,8 @@ function updateLiveTrackLayer(): void {
   }
 }
 
-function formatRemainingTime(expiresAtIso: string): string {
+function formatRemainingTime(expiresAtIso: string | null): string {
+  if (!expiresAtIso) return 'Permanent'
   const diffMin = Math.round((new Date(expiresAtIso).getTime() - Date.now()) / 60000)
   if (diffMin <= 1) return 'expire bientôt'
   if (diffMin < 60) return `expire dans ${diffMin} min`
@@ -947,7 +953,7 @@ function checkTunnelAtPosition(pos: Coordinates): void {
         isInTunnel = true
         emit('tunnelChange', true)
       }
-    } else if (isInTunnel && tunnelExitTimer === null) {
+    } else if (features.length > 0 && isInTunnel && tunnelExitTimer === null) {
       tunnelExitTimer = window.setTimeout(() => {
         tunnelExitTimer = null
         isInTunnel = false
@@ -988,7 +994,7 @@ function updateUserPuck(): void {
     if (useArrowMarker.value) {
       el.className = 'tm-user-puck tm-user-puck-game'
       el.innerHTML =
-        '<div class="tm-user-cone tm-user-cone-game"><svg class="tm-game-arrow" width="46" height="46" viewBox="0 0 44 44" aria-hidden="true"><polygon points="22,31 7,39 7,34 22,26" fill="#2c2721" stroke="#0f0d0a" stroke-width="1.2" stroke-linejoin="round"/><polygon points="22,31 37,39 37,34 22,26" fill="#0f0d0a" stroke="#0f0d0a" stroke-width="1.2" stroke-linejoin="round"/><polygon points="22,3 37,34 22,26" fill="#1f1b16" stroke="#fdfbf7" stroke-width="1.8" stroke-linejoin="round"/><polygon points="22,3 7,34 22,26" fill="#4a443c" stroke="#fdfbf7" stroke-width="1.8" stroke-linejoin="round"/><line x1="22" y1="4.5" x2="22" y2="25.5" stroke="rgba(253,251,247,0.38)" stroke-width="1.2" stroke-linecap="round"/></svg></div>'
+        '<div class="tm-user-cone tm-user-cone-game"><svg class="tm-game-arrow" width="46" height="46" viewBox="0 0 44 44" aria-hidden="true"><polygon points="22,31 7,39 7,34 22,26" fill="#2c2721" stroke="#0f0d0a" stroke-width="1.2" stroke-linejoin="round"/><polygon points="22,31 37,39 37,34 22,26" fill="#0f0d0a" stroke="#0f0d0a" stroke-width="1.2" stroke-linejoin="round"/><polygon points="22,3 37,34 22,26" fill="#1f1b16"/><polygon points="22,3 7,34 22,26" fill="#4a443c"/><polygon points="22,3 37,34 22,26 7,34" fill="none" stroke="#fdfbf7" stroke-width="1.8" stroke-linejoin="round"/></svg></div>'
     } else {
       el.className = 'tm-user-puck'
       el.innerHTML = '<div class="tm-user-cone"></div><div class="tm-user-dot"></div>'
@@ -1209,6 +1215,12 @@ async function initMap(): Promise<void> {
   map.on('moveend', () => {
     isUserInteracting = false
     emitCurrentBounds()
+  })
+
+  map.on('idle', () => {
+    if (effectivePosition.value) {
+      checkTunnelAtPosition(effectivePosition.value)
+    }
   })
 
   map.on('load', () => {

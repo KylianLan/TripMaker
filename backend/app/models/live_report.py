@@ -26,7 +26,7 @@ class LiveReport(Base):
         BigIntFK, ForeignKey("users.id", ondelete="CASCADE", onupdate="CASCADE"), nullable=False
     )
     category: Mapped[str] = mapped_column(
-        Enum("slowdown", "danger", "roadworks", name="live_report_category"),
+        Enum("slowdown", "danger", "roadworks", "radar", name="live_report_category"),
         nullable=False,
     )
     latitude: Mapped[Decimal] = mapped_column(Numeric(10, 7), nullable=False)
@@ -35,6 +35,8 @@ class LiveReport(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, server_default=func.now()
     )
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
 
     user: Mapped[User] = relationship()

@@ -40,9 +40,7 @@ const mapRef = ref<InstanceType<typeof TripMap> | null>(null)
 const currentPosition = ref<Coordinates | null>(null)
 const gpsError = ref<string | null>(null)
 const isFollowing = ref(true)
-const is3d = ref(true)
-const mapBearing = ref(0)
-const isNight = ref(false)
+const isNight = ref(isNightAt(46.5, 2.5, new Date()))
 const inTunnelFromMap = ref(false)
 const isOffline = ref(typeof navigator !== 'undefined' ? !navigator.onLine : false)
 
@@ -404,17 +402,14 @@ onUnmounted(() => {
 
 <template>
   <NavigationLayout>
-    <div class="live-screen" :class="{ 'live-screen-light': !isDarkMode }">
+    <div class="live-screen" :class="{ 'live-screen-light theme-force-light': !isDarkMode }">
       <TripMap
         ref="mapRef"
         height="100%"
-        variant="game"
         :dark="isDarkMode"
-        :pitch3d="is3d"
         :follow-user="true"
         :locate-user="false"
         :hide-locate-button="true"
-        :hide-side-controls="true"
         :route-coords="displayedRouteCoords"
         :stops="displayedStops"
         :traffic-controls="isGuiding ? navigation.displayedTrafficControls.value : []"
@@ -424,25 +419,24 @@ onUnmounted(() => {
         @following-change="isFollowing = $event"
         @tunnel-change="inTunnelFromMap = $event"
         @bounds-change="liveReports.updateBbox"
-        @bearing-change="mapBearing = $event"
         @delete-report="handleDeleteReport"
       />
 
-      <div v-if="gpsError && !navStore.isSimulating" class="gps-banner">
+      <div
+        v-if="gpsError && !navStore.isSimulating"
+        class="gps-banner"
+        :class="{ 'gps-banner-guiding': isGuiding }"
+      >
         {{ gpsError }}
       </div>
 
       <LiveHud
         :dark="isDarkMode"
-        :is3d="is3d"
-        :bearing="mapBearing"
         :is-guiding="isGuiding"
         :show-recenter="!isFollowing"
         :is-offline="isOffline"
         :destination-label="activeDestination?.label ?? null"
         @back="handleBack"
-        @toggle3d="is3d = !is3d"
-        @reset-north="mapRef?.resetNorth()"
         @recenter="mapRef?.recenter()"
         @open-route="routeSheetOpen = true"
         @exit-route="handleExitRoute"
@@ -562,6 +556,10 @@ onUnmounted(() => {
   font-size: 13px;
   text-align: center;
   box-shadow: var(--shadow-hud-dark);
+}
+
+.gps-banner-guiding {
+  top: calc(116px + var(--safe-top));
 }
 
 .live-screen-light .gps-banner {

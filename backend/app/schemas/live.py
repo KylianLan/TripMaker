@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from app.schemas.geo import GeoPoint
 from app.schemas.trip import TransportMode, TripStopOut
 
-LiveReportCategory = Literal["slowdown", "danger", "roadworks"]
+LiveReportCategory = Literal["slowdown", "danger", "roadworks", "radar"]
 
 
 class LiveRouteRequest(BaseModel):
@@ -50,7 +50,7 @@ class LiveReportOut(BaseModel):
     author_name: str
     is_mine: bool
     created_at: str
-    expires_at: str
+    expires_at: str | None = None
 
 
 class LiveReportSingleResponse(BaseModel):

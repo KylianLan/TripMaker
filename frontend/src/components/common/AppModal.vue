@@ -11,7 +11,7 @@ const props = withDefaults(
     width?: string
   }>(),
   {
-    dark: false,
+    dark: undefined,
     width: '480px',
   },
 )
@@ -50,7 +50,7 @@ onUnmounted(() => {
       <div
         v-if="open"
         class="modal-backdrop"
-        :class="{ 'modal-dark': dark }"
+        :class="{ 'modal-dark': dark === true, 'modal-light': dark === false }"
         @click.self="emit('close')"
       >
         <div
@@ -133,6 +133,42 @@ onUnmounted(() => {
   background: var(--nav-card);
   border-color: var(--nav-border);
   color: var(--nav-text);
+}
+
+.modal-light .modal-panel {
+  color-scheme: light;
+  --bg: #f7f4ee;
+  --surface: #fdfbf7;
+  --surface-raised: #efe9df;
+  --surface-active: #e6dfd3;
+  --border: rgba(31, 27, 22, 0.09);
+  --border-strong: rgba(31, 27, 22, 0.16);
+  --text: #1f1b16;
+  --text-secondary: #5e554a;
+  --text-muted: #7b7266;
+  --accent: #1f5c43;
+  --accent-hover: #174734;
+  --accent-soft: #e6efe9;
+  --accent-text: #fdfbf7;
+  --accent-border: rgba(31, 92, 67, 0.16);
+  --danger: #b83227;
+  --danger-hover: #f4dcd9;
+  --danger-soft: #faeae8;
+  --danger-border: rgba(184, 50, 39, 0.22);
+  --warning: #9a6311;
+  --warning-soft: #f8efe0;
+  --warning-border: rgba(154, 99, 17, 0.22);
+  --success: #1f6e43;
+  --success-soft: #e4f1ea;
+  --success-border: rgba(31, 110, 67, 0.2);
+  --info: #2d5a7b;
+  --info-soft: #e7eff5;
+  --info-border: rgba(45, 90, 123, 0.2);
+  --switch-thumb: #fdfbf7;
+  --switch-thumb-on: #fdfbf7;
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--text);
 }
 
 .modal-header {

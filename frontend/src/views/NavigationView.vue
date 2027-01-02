@@ -27,7 +27,7 @@ const { getOfflineTrip, readTilesBuffer } = useOfflineSync()
 
 const mapRef = ref<InstanceType<typeof TripMap> | null>(null)
 const isFollowing = ref(true)
-const isNight = ref(false)
+const isNight = ref(isNightAt(46.5, 2.5, new Date()))
 const inTunnelFromMap = ref(false)
 const bundle = ref<NavigationBundle | null>(null)
 const offlineTilesBuffer = ref<ArrayBuffer | null>(null)
@@ -165,7 +165,7 @@ onUnmounted(() => {
 
 <template>
   <NavigationLayout>
-    <div class="nav-screen" :class="{ 'nav-screen-light': !isDarkMode }">
+    <div class="nav-screen" :class="{ 'nav-screen-light theme-force-light': !isDarkMode }">
       <div v-if="loading" class="nav-loading">
         Chargement de l’itinéraire
       </div>

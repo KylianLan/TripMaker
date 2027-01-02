@@ -429,7 +429,7 @@ export interface Coordinates {
   timestamp?: number
 }
 
-export type LiveReportCategory = 'slowdown' | 'danger' | 'roadworks'
+export type LiveReportCategory = 'slowdown' | 'danger' | 'roadworks' | 'radar'
 
 export interface LiveReport {
   id: number
@@ -440,7 +440,7 @@ export interface LiveReport {
   author_name: string
   is_mine: boolean
   created_at: string
-  expires_at: string
+  expires_at: string | null
 }
 
 export interface LiveReportCreatePayload {

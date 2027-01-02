@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -25,10 +25,11 @@ from app.services.valhalla_service import ValhallaError, compute_route
 
 router = APIRouter(prefix="/live", tags=["Live"])
 
-LIVE_REPORT_TTL: dict[str, timedelta] = {
+LIVE_REPORT_TTL: dict[str, timedelta | None] = {
     "slowdown": timedelta(minutes=30),
     "danger": timedelta(hours=2),
     "roadworks": timedelta(hours=24),
+    "radar": None,
 }
 
 
@@ -42,7 +43,7 @@ def serialize_live_report(report: LiveReport, current_user_id: int) -> LiveRepor
         author_name=report.user.name if report.user else "Voyageur",
         is_mine=(report.user_id == current_user_id),
         created_at=to_utc_iso(report.created_at) or "",
-        expires_at=to_utc_iso(report.expires_at) or "",
+        expires_at=to_utc_iso(report.expires_at) if report.expires_at is not None else None,
     )
 
 
@@ -126,14 +127,19 @@ async def list_live_reports(
         )
 
     now = utc_now()
-    # Lightweight cleanup of reports expired for more than 24h
-    await db.execute(delete(LiveReport).where(LiveReport.expires_at <= now - timedelta(hours=24)))
+    # Lightweight cleanup of reports expired for more than 24h (never delete permanent radars)
+    await db.execute(
+        delete(LiveReport).where(
+            LiveReport.expires_at.is_not(None),
+            LiveReport.expires_at <= now - timedelta(hours=24),
+        )
+    )
     await db.commit()
 
     stmt = (
         select(LiveReport)
         .options(selectinload(LiveReport.user))
-        .where(LiveReport.expires_at > now)
+        .where(or_(LiveReport.expires_at.is_(None), LiveReport.expires_at > now))
     )
     if min_lat is not None:
         stmt = stmt.where(LiveReport.latitude >= min_lat)
@@ -158,21 +164,31 @@ async def create_live_report(
     now = utc_now()
     ttl = LIVE_REPORT_TTL[payload.category]
 
-    if payload.client_created_at is not None:
-        client_dt = ensure_utc(payload.client_created_at)
-        if client_dt > now:
-            base_time = now
-        elif client_dt + ttl <= now:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="Ce signalement hors-ligne a déjà expiré.",
-            )
+    if ttl is None:
+        if payload.client_created_at is not None:
+            client_dt = ensure_utc(payload.client_created_at)
+            base_time = now if client_dt > now else client_dt
         else:
-            base_time = client_dt
+            base_time = now
+        expires_at = None
+        cleaned_note = None
     else:
-        base_time = now
+        if payload.client_created_at is not None:
+            client_dt = ensure_utc(payload.client_created_at)
+            if client_dt > now:
+                base_time = now
+            elif client_dt + ttl <= now:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Ce signalement hors-ligne a déjà expiré.",
+                )
+            else:
+                base_time = client_dt
+        else:
+            base_time = now
+        expires_at = base_time + ttl
+        cleaned_note = payload.note.strip() if payload.note and payload.note.strip() else None
 
-    cleaned_note = payload.note.strip() if payload.note and payload.note.strip() else None
     report = LiveReport(
         user_id=user.id,
         category=payload.category,
@@ -180,7 +196,7 @@ async def create_live_report(
         longitude=payload.longitude,
         note=cleaned_note,
         created_at=base_time,
-        expires_at=base_time + ttl,
+        expires_at=expires_at,
     )
     db.add(report)
     await db.commit()

@@ -17,8 +17,8 @@ Il est accessible depuis le menu latéral principal ([AppLayout.vue](file:///hom
 | **Devenir des trajets enregistrés** | À l'arrêt de l'enregistrement, l'utilisateur choisit de **sauvegarder le trajet comme un nouveau `Trip`** ou de **le jeter** (aucun stockage inutile pour les petits trajets). |
 | **Déclenchement de l'enregistrement** | Démarrage/arrêt **manuel** avec **pause/reprise**. Lors du lancement d'un itinéraire, l'enregistrement est **proposé/activé automatiquement** (désactivable en 1 tap). |
 | **Rendu minimap** | **Style très jeu vidéo** : palette et contraste forts, marqueur véhicule centré en bas, trace parcourue brillante derrière soi, boussole compacte et bascule **2D / 3D** (plus zoom adaptatif vitesse et mode nuit/tunnel auto). |
-| **Signalements temps réel** | Inclut des signalements communautaires temps réel (`danger`, `roadworks`, `slowdown` / ralentissement). |
-| **Visibilité & expiration des signalements** | Visibles par **tous les utilisateurs de l'instance** (pas seulement les amis), avec **expiration automatique** selon le type. |
+| **Signalements temps réel** | Inclut des signalements communautaires temps réel (`danger`, `roadworks`, `slowdown` / ralentissement, et `radar` permanent). |
+| **Visibilité & expiration des signalements** | Visibles par **tous les utilisateurs de l'instance** (pas seulement les amis), avec **expiration automatique** selon le type (les radars sont **permanents** jusqu'à retrait manuel). |
 | **Hors-ligne** | La trace GPS est **bufferisée localement** (SQLite sur Tauri / IndexedDB sur Web) pour éviter toute perte hors réseau, avec sauvegarde/synchronisation au retour de la connexion. Les signalements temps réel sont désactivés ou mis en file d'attente hors-ligne. |
 
 ---
@@ -76,21 +76,23 @@ Lorsque l'utilisateur appuie sur **Stop** (ou arrive à destination) :
 
 ### 4.1 Types et expiration automatique
 
-| Type (`category`) | Libellé FR | Expiration par défaut |
-| :--- | :--- | :--- |
-| `slowdown` | Ralentissement | 30 minutes |
-| `danger` | Danger | 2 heures |
-| `roadworks` | Travaux | 24 heures |
+| Type (`category`) | Libellé FR | Expiration par défaut | Note |
+| :--- | :--- | :--- | :--- |
+| `slowdown` | Ralentissement | 30 minutes | Optionnelle |
+| `danger` | Danger | 2 heures | Optionnelle |
+| `roadworks` | Travaux | 24 heures | Optionnelle |
+| `radar` | Radar | Aucune (permanent, retrait manuel uniquement) | Désactivée (grisée / ignorée) |
 
 ### 4.2 Visibilité et interactions
 
 - **Portée** : tous les utilisateurs authentifiés de l'instance TripMaker (pas restreint aux amis).
 - **Création** : depuis le bouton **Signaler** de la carte live, capture automatiquement la position GPS courante (avec possibilité d'ajuster légèrement ou d'ajouter une note courte optionnelle).
-- **Affichage** : marqueurs/icônes distincts sur la carte live, filtrés par la *bounding box* courante et non expirés (`expires_at > UTC_TIMESTAMP()`).
+- **Affichage** : marqueurs/icônes distincts sur la carte live, filtrés par la *bounding box* courante et non expirés (`expires_at IS NULL OR expires_at > UTC_TIMESTAMP()`).
+- **Interface** : la Carte live réutilise la même interface de guidage et les mêmes contrôles latéraux de carte que le guidage d'un voyage prédéfini (`NavHud.vue` / `NavigationView.vue`), avec bascule automatique jour/nuit/tunnel via `sunAndTunnel.ts`.
 - **Synchronisation** :
   - Polling léger (ex. toutes les 20–30 s sur la bbox visible) ou SSE dédié (`/api/v1/live/reports/stream`).
   - Les signalements créés hors-ligne peuvent être mis en file d'attente locale avec horodatage, ou désactivés avec un message clair si le réseau est absent.
-- **Note d'architecture** : cette fonctionnalité fait évoluer le hors-périmètre de [00-Architecture.md](file:///home/kylian/Projects/TripMaker/specs/00-Architecture.md#L108) uniquement pour les signalements communautaires de l'instance (toujours sans API trafic payante ni alertes radar).
+- **Note d'architecture** : cette fonctionnalité fait évoluer le hors-périmètre de [00-Architecture.md](file:///home/kylian/Projects/TripMaker/specs/00-Architecture.md#L108) pour les signalements communautaires de l'instance, incluant les radars saisis manuellement (toujours sans API trafic payante).
 
 ---
 
@@ -126,11 +128,11 @@ Lorsque l'utilisateur appuie sur **Stop** (ou arrive à destination) :
   - Nouvelle table `live_reports` :
     - `id` (BIGINT PK)
     - `user_id` (FK `users.id`, `ON DELETE CASCADE`)
-    - `category` (ENUM `'slowdown'`, `'danger'`, `'roadworks'`)
+    - `category` (ENUM `'slowdown'`, `'danger'`, `'roadworks'`, `'radar'`)
     - `latitude` (DECIMAL 10,7), `longitude` (DECIMAL 10,7)
-    - `note` (VARCHAR 160, nullable)
+    - `note` (VARCHAR 160, nullable — ignorée et désactivée pour `'radar'`)
     - `created_at` (DateTime UTC)
-    - `expires_at` (DateTime UTC, indexé)
+    - `expires_at` (DateTime UTC, nullable — `NULL` pour `'radar'`, indexé)
   - Endpoints :
     - `GET /api/v1/live/reports?min_lat=&min_lng=&max_lat=&max_lng=` : renvoie les signalements actifs (`expires_at > now`) dans la bbox.
     - `POST /api/v1/live/reports` : crée un signalement avec `expires_at` calculé côté serveur selon `category`.
@@ -147,13 +149,12 @@ Lorsque l'utilisateur appuie sur **Stop** (ou arrive à destination) :
 5. L'utilisateur peut rechercher une destination, ajouter des étapes intermédiaires, activer *éviter autoroutes / péages*, lancer le guidage (avec enregistrement activé par défaut mais désactivable en 1 tap).
 6. À l'arrêt, l'utilisateur peut soit **sauvegarder** le trajet comme un nouveau `Trip` (visible dans *Voyages* / *Souvenirs* et exportable en GPX), soit **le jeter**.
 7. En cas de perte réseau, la trace GPS continue d'être enregistrée localement sans perte et peut être synchronisée dès le retour de la connexion.
-8. Les signalements (`slowdown`, `danger`, `roadworks`) sont visibles par tous les utilisateurs de l'instance et expirent automatiquement selon leur durée respective.
+8. Les signalements (`slowdown`, `danger`, `roadworks`, `radar`) sont visibles par tous les utilisateurs de l'instance ; les trois premiers expirent automatiquement et les radars restent jusqu'à retrait manuel avec champ de note grisé/indisponible.
 
 ---
 
 ## 7. Points hors périmètre (v1)
 
-- Alertes radar / contrôles de vitesse communautaires.
 - Trafic temps réel issu d'APIs propriétaires payantes.
 - Téléchargement automatique de tuiles PMTiles autour de la position courante pendant la balade libre.
 - Système de vote/confirmation (« Toujours là » / « Disparu ») sur les signalements (envisageable en v2).

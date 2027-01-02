@@ -23,11 +23,9 @@ import { useNavigationStore } from '@/stores/navigation'
 import { useSettingsStore } from '@/stores/settings'
 import { formatDistance, formatDuration, formatEta } from '@/utils/format'
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     dark?: boolean
-    is3d?: boolean
-    bearing?: number
     isGuiding?: boolean
     showRecenter?: boolean
     isOffline?: boolean
@@ -35,8 +33,6 @@ const props = withDefaults(
   }>(),
   {
     dark: true,
-    is3d: true,
-    bearing: 0,
     isGuiding: false,
     showRecenter: false,
     isOffline: false,
@@ -46,8 +42,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   back: []
-  toggle3d: []
-  resetNorth: []
   recenter: []
   openRoute: []
   exitRoute: []
@@ -84,12 +78,12 @@ const formattedTimer = computed(() => {
 </script>
 
 <template>
-  <!-- Top HUD -->
-  <header class="live-top" :class="{ 'live-light': !dark }">
-    <div v-if="isGuiding" class="guiding-stack">
+  <!-- Top HUD (aligned with NavHud) -->
+  <header class="hud-top" :class="{ 'hud-light': !dark }">
+    <div v-if="isGuiding" class="maneuver-stack">
       <div class="maneuver-card" :class="{ 'has-lanes': nav.activeLanes.length >= 2 }">
         <div class="maneuver-icon">
-          <ManeuverIcon :type="nav.currentManeuver?.type" :size="28" />
+          <ManeuverIcon :type="nav.currentManeuver?.type" :size="30" />
         </div>
         <div class="maneuver-body">
           <div class="maneuver-dist mono">
@@ -98,16 +92,14 @@ const formattedTimer = computed(() => {
           <div class="maneuver-instruction">
             {{
               nav.currentManeuver?.instruction ||
-              nav.currentManeuver?.street_names?.join(', ') ||
-              'Suivez l’itinéraire'
+              (nav.currentManeuver?.street_names?.join(', ') || 'Suivez l’itinéraire')
             }}
           </div>
         </div>
         <button
           type="button"
-          class="hud-square-btn"
-          aria-label="Quitter l’itinéraire"
-          title="Quitter l’itinéraire"
+          class="hud-close"
+          aria-label="Quitter le guidage"
           @click="emit('exitRoute')"
         >
           <X :size="18" :stroke-width="1.5" />
@@ -119,109 +111,30 @@ const formattedTimer = computed(() => {
         :lanes="nav.activeLanes"
         :dark="dark"
       />
+    </div>
 
-      <div v-if="nav.offRoute || nav.rerouting" class="hud-alert">
-        {{ nav.rerouting ? 'Recalcul de l’itinéraire' : 'Hors itinéraire — recalcul' }}
-      </div>
-
-      <div class="tool-strip">
+    <div v-else class="maneuver-stack">
+      <div class="roam-bar">
         <button
           type="button"
-          class="tool-pill"
-          aria-label="Retour au menu"
+          class="roam-back-btn"
+          aria-label="Retour"
           title="Retour"
           @click="emit('back')"
         >
-          <ArrowLeft :size="16" :stroke-width="1.5" />
+          <ArrowLeft :size="18" :stroke-width="1.5" />
         </button>
-        <div class="tool-spacer" />
-        <button
-          type="button"
-          class="tool-pill"
-          :class="{ muted: !settings.voiceEnabled }"
-          :aria-label="settings.voiceEnabled ? 'Couper la voix' : 'Activer la voix'"
-          @click="settings.setVoiceEnabled(!settings.voiceEnabled)"
-        >
-          <Volume2 v-if="settings.voiceEnabled" :size="16" :stroke-width="1.5" />
-          <VolumeX v-else :size="16" :stroke-width="1.5" />
-        </button>
-        <button
-          type="button"
-          class="tool-pill mono"
-          :aria-label="is3d ? 'Passer en vue 2D' : 'Passer en vue 3D'"
-          @click="emit('toggle3d')"
-        >
-          {{ is3d ? '3D' : '2D' }}
-        </button>
-        <button
-          type="button"
-          class="tool-pill compass-pill"
-          aria-label="Orienter vers le nord"
-          title="Nord en haut"
-          @click="emit('resetNorth')"
-        >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            class="compass-needle"
-            :style="{ transform: `rotate(${-bearing}deg)` }"
-            aria-hidden="true"
-          >
-            <polygon points="12,3 15.5,12 12,10.5 8.5,12" fill="#d93829" />
-            <polygon points="12,21 15.5,12 12,13.5 8.5,12" :fill="dark ? '#a39a8e' : '#7b7266'" />
-          </svg>
+        <button type="button" class="search-trigger" @click="emit('openRoute')">
+          <Search :size="16" :stroke-width="1.5" class="search-icon" />
+          <span class="search-label">
+            {{ destinationLabel || 'Choisir un itinéraire' }}
+          </span>
         </button>
       </div>
     </div>
 
-    <div v-else class="roam-top-row">
-      <button
-        type="button"
-        class="roam-icon-btn"
-        aria-label="Retour"
-        title="Retour"
-        @click="emit('back')"
-      >
-        <ArrowLeft :size="18" :stroke-width="1.5" />
-      </button>
-
-      <button type="button" class="search-trigger" @click="emit('openRoute')">
-        <Search :size="16" :stroke-width="1.5" class="search-icon" />
-        <span class="search-label">
-          {{ destinationLabel || 'Choisir un itinéraire' }}
-        </span>
-      </button>
-
-      <button
-        type="button"
-        class="roam-icon-btn mode-pill mono"
-        :class="{ active: is3d }"
-        :aria-label="is3d ? 'Passer en vue 2D' : 'Passer en vue 3D'"
-        @click="emit('toggle3d')"
-      >
-        {{ is3d ? '3D' : '2D' }}
-      </button>
-
-      <button
-        type="button"
-        class="roam-icon-btn compass-btn"
-        aria-label="Orienter vers le nord"
-        title="Nord en haut"
-        @click="emit('resetNorth')"
-      >
-        <svg
-          width="22"
-          height="22"
-          viewBox="0 0 24 24"
-          class="compass-needle"
-          :style="{ transform: `rotate(${-bearing}deg)` }"
-          aria-hidden="true"
-        >
-          <polygon points="12,3 15.5,12 12,10.5 8.5,12" fill="#d93829" />
-          <polygon points="12,21 15.5,12 12,13.5 8.5,12" :fill="dark ? '#a39a8e' : '#7b7266'" />
-        </svg>
-      </button>
+    <div v-if="isGuiding && (nav.offRoute || nav.rerouting)" class="hud-alert">
+      {{ nav.rerouting ? 'Recalcul de l’itinéraire' : 'Hors itinéraire — retour sur la trace' }}
     </div>
 
     <div v-if="isOffline || live.totalPendingSync > 0" class="status-pills">
@@ -235,9 +148,9 @@ const formattedTimer = computed(() => {
     </div>
   </header>
 
-  <!-- Bottom Telemetry & Actions HUD -->
-  <footer class="live-bottom" :class="{ 'live-light': !dark }">
-    <div class="floating-row">
+  <!-- Bottom HUD (aligned with NavHud) -->
+  <footer class="hud-bottom" :class="{ 'hud-light': !dark }">
+    <div class="hud-floating-row">
       <div class="speed-cluster" aria-label="Vitesse actuelle et limitation">
         <div
           v-if="nav.speedLimitKmh !== null"
@@ -247,33 +160,55 @@ const formattedTimer = computed(() => {
           {{ nav.speedLimitKmh }}
         </div>
         <div
-          class="speed-gauge"
+          class="current-speed-badge"
           :class="{
             'is-over':
               nav.speedLimitKmh !== null && nav.currentSpeedKmh > nav.speedLimitKmh + 3,
           }"
+          :aria-label="`Vitesse actuelle ${nav.currentSpeedKmh} km/h`"
         >
-          <span class="speed-val mono">{{ nav.currentSpeedKmh }}</span>
-          <span class="speed-unit">km/h</span>
+          <span class="current-speed-val mono">{{ nav.currentSpeedKmh }}</span>
+          <span class="current-speed-unit">km/h</span>
         </div>
       </div>
 
       <Transition name="slide-up">
-        <button
-          v-if="showRecenter"
-          type="button"
-          class="recenter-pill"
-          @click="emit('recenter')"
-        >
+        <button v-if="showRecenter" type="button" class="recenter-pill" @click="emit('recenter')">
           <LocateFixed :size="16" :stroke-width="1.5" />
           <span>Recentrer</span>
         </button>
       </Transition>
     </div>
 
-    <div class="dock">
-      <!-- Live recording telemetry strip -->
-      <div v-if="isRecordingActive" class="rec-strip">
+    <div class="hud-panel">
+      <!-- Guiding stats row (identical to NavHud) -->
+      <div v-if="isGuiding" class="stats-row">
+        <div class="stat">
+          <span class="stat-val mono">{{ formatDistance(nav.remainingDistanceMeters) }}</span>
+          <span class="stat-lbl">restants</span>
+        </div>
+        <div class="stat">
+          <span class="stat-val mono">{{ formatDuration(nav.remainingDurationSeconds) }}</span>
+          <span class="stat-lbl">durée</span>
+        </div>
+        <div class="stat">
+          <span class="stat-val mono">{{ formatEta(nav.remainingDurationSeconds) }}</span>
+          <span class="stat-lbl">arrivée</span>
+        </div>
+        <button
+          type="button"
+          class="hud-icon-btn"
+          :class="{ muted: !settings.voiceEnabled }"
+          :aria-label="settings.voiceEnabled ? 'Couper la voix' : 'Activer la voix'"
+          @click="settings.setVoiceEnabled(!settings.voiceEnabled)"
+        >
+          <Volume2 v-if="settings.voiceEnabled" :size="18" :stroke-width="1.5" />
+          <VolumeX v-else :size="18" :stroke-width="1.5" />
+        </button>
+      </div>
+
+      <!-- Compact recording telemetry when both guiding and recording -->
+      <div v-if="isGuiding && isRecordingActive" class="rec-strip">
         <div class="rec-badge" :class="{ paused: live.status === 'paused' }">
           <span class="rec-dot" aria-hidden="true" />
           <span>{{ live.status === 'paused' ? 'En pause' : 'Enregistrement' }}</span>
@@ -281,110 +216,116 @@ const formattedTimer = computed(() => {
         <span class="rec-metric mono">{{ formattedTimer }}</span>
         <span class="rec-sep">·</span>
         <span class="rec-metric mono">{{ formatDistance(live.distanceMeters) }}</span>
-        <span class="rec-sep">·</span>
-        <span class="rec-metric mono">{{ live.averageSpeedKmh }} km/h</span>
       </div>
 
-      <!-- Guiding ETA strip -->
-      <div v-if="isGuiding" class="guide-strip">
-        <div class="guide-stats">
-          <span class="guide-val mono">{{ formatDistance(nav.remainingDistanceMeters) }}</span>
-          <span class="guide-sep">·</span>
-          <span class="guide-val mono">{{ formatDuration(nav.remainingDurationSeconds) }}</span>
-          <span class="guide-sep">·</span>
-          <span class="guide-eta mono">arr. {{ formatEta(nav.remainingDurationSeconds) }}</span>
+      <!-- Free-roam recording stats row (same .stat columns as NavHud) -->
+      <div v-if="!isGuiding && isRecordingActive" class="stats-row">
+        <div class="stat">
+          <span class="stat-val mono">{{ formatDistance(live.distanceMeters) }}</span>
+          <span class="stat-lbl">distance</span>
         </div>
-        <div v-if="nav.isSimulating" class="sim-inline">
-          <button
-            type="button"
-            class="sim-chip"
-            :aria-label="nav.isPaused ? 'Reprendre simulation' : 'Pause simulation'"
-            @click="emit('toggleSimPause')"
-          >
-            <Play v-if="nav.isPaused" :size="14" :stroke-width="1.5" />
-            <Pause v-else :size="14" :stroke-width="1.5" />
-          </button>
-          <button
-            v-for="sp in speeds"
-            :key="sp"
-            type="button"
-            class="sim-chip mono"
-            :class="{ active: nav.simulationSpeed === sp }"
-            @click="emit('setSimSpeed', sp)"
-          >
-            {{ sp }}x
-          </button>
+        <div class="stat">
+          <span class="stat-val mono">{{ formattedTimer }}</span>
+          <span class="stat-lbl">durée</span>
         </div>
-        <button
-          v-else
-          type="button"
-          class="sim-launch-chip"
-          @click="emit('startSim')"
-        >
-          <Play :size="14" :stroke-width="1.5" />
-          Simuler
-        </button>
+        <div class="stat">
+          <span class="stat-val mono">{{ live.averageSpeedKmh }} km/h</span>
+          <span class="stat-lbl">moyenne</span>
+        </div>
+        <div class="rec-status-pill" :class="{ paused: live.status === 'paused' }">
+          <span class="rec-dot" aria-hidden="true" />
+          <span>{{ live.status === 'paused' ? 'Pause' : 'REC' }}</span>
+        </div>
       </div>
 
-      <!-- Primary tactile actions -->
-      <div class="actions-row">
+      <!-- Live actions row (same .ctrl-btn styling as NavHud) -->
+      <div class="controls-row">
         <template v-if="!isRecordingActive">
-          <button
-            type="button"
-            class="dock-btn dock-rec"
-            @click="emit('startRecord')"
-          >
+          <button type="button" class="ctrl-btn ctrl-accent" @click="emit('startRecord')">
             <Circle :size="16" :stroke-width="1.5" fill="currentColor" />
-            <span>Enregistrer</span>
+            Enregistrer
           </button>
         </template>
         <template v-else>
           <button
             type="button"
-            class="dock-btn"
+            class="ctrl-btn"
             @click="live.status === 'recording' ? emit('pauseRecord') : emit('resumeRecord')"
           >
             <Pause v-if="live.status === 'recording'" :size="16" :stroke-width="1.5" />
             <Play v-else :size="16" :stroke-width="1.5" />
-            <span>{{ live.status === 'recording' ? 'Pause' : 'Reprendre' }}</span>
+            {{ live.status === 'recording' ? 'Pause' : 'Reprendre' }}
           </button>
-          <button
-            type="button"
-            class="dock-btn dock-stop"
-            @click="emit('stopRecord')"
-          >
+          <button type="button" class="ctrl-btn ctrl-danger" @click="emit('stopRecord')">
             <Square :size="16" :stroke-width="1.5" fill="currentColor" />
-            <span>Stop</span>
+            Stop
           </button>
         </template>
 
         <button
           type="button"
-          class="dock-btn"
-          :class="{ 'dock-accent': isGuiding }"
+          class="ctrl-btn"
+          :class="{ 'ctrl-accent': isGuiding }"
           @click="emit('openRoute')"
         >
           <Navigation v-if="isGuiding" :size="16" :stroke-width="1.5" />
           <Route v-else :size="16" :stroke-width="1.5" />
-          <span>Itinéraire</span>
+          Itinéraire
         </button>
 
         <button
           type="button"
-          class="dock-btn dock-report"
+          class="ctrl-btn"
           aria-label="Signaler sur la route"
           @click="emit('openReport')"
         >
           <AlertTriangle :size="16" :stroke-width="1.5" />
-          <span>Signaler</span>
+          Signaler
         </button>
+      </div>
+
+      <!-- Guiding simulation & exit row (identical to NavHud) -->
+      <div v-if="isGuiding" class="controls-row">
+        <template v-if="nav.isSimulating">
+          <button type="button" class="ctrl-btn" @click="emit('toggleSimPause')">
+            <Play v-if="nav.isPaused" :size="16" :stroke-width="1.5" />
+            <Pause v-else :size="16" :stroke-width="1.5" />
+            {{ nav.isPaused ? 'Reprendre' : 'Pause' }}
+          </button>
+          <div class="speed-group" role="group" aria-label="Vitesse de simulation">
+            <button
+              v-for="sp in speeds"
+              :key="sp"
+              type="button"
+              class="speed-btn mono"
+              :class="{ active: nav.simulationSpeed === sp }"
+              @click="emit('setSimSpeed', sp)"
+            >
+              {{ sp }}x
+            </button>
+          </div>
+          <button type="button" class="ctrl-btn ctrl-danger" @click="emit('exitRoute')">
+            <Square :size="16" :stroke-width="1.5" />
+            Quitter
+          </button>
+        </template>
+        <template v-else>
+          <button type="button" class="ctrl-btn ctrl-accent" @click="emit('startSim')">
+            <Play :size="16" :stroke-width="1.5" />
+            Simuler le trajet
+          </button>
+          <button type="button" class="ctrl-btn ctrl-danger" @click="emit('exitRoute')">
+            <Square :size="16" :stroke-width="1.5" />
+            Quitter
+          </button>
+        </template>
       </div>
     </div>
   </footer>
 </template>
 
 <style scoped>
-.live-top {
+.hud-top {
   position: absolute;
   top: 0;
   left: 0;
@@ -397,110 +338,12 @@ const formattedTimer = computed(() => {
   pointer-events: none;
 }
 
-.roam-top-row {
-  max-width: 640px;
-  width: 100%;
-  margin: 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  pointer-events: auto;
-}
-
-.roam-icon-btn {
-  width: 44px;
-  height: 44px;
-  flex-shrink: 0;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--nav-border);
-  background: var(--nav-card);
-  color: var(--nav-text);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: var(--shadow-hud-dark);
-  font-size: 13px;
-  font-weight: 500;
-  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
-}
-
-.roam-icon-btn.active {
-  background: var(--nav-raised);
-  border-color: rgba(79, 179, 132, 0.45);
-  color: var(--nav-accent);
-}
-
-.live-light .roam-icon-btn {
-  background: var(--surface);
-  border-color: var(--border);
-  color: var(--text);
-  box-shadow: var(--shadow-hud-light);
-}
-
-.live-light .roam-icon-btn.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.search-trigger {
-  flex: 1;
-  min-width: 0;
-  height: 44px;
-  padding: 0 12px;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--nav-border);
-  background: var(--nav-card);
-  color: var(--nav-text);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  text-align: left;
-  box-shadow: var(--shadow-hud-dark);
-  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
-}
-
-.live-light .search-trigger {
-  background: var(--surface);
-  border-color: var(--border);
-  color: var(--text);
-  box-shadow: var(--shadow-hud-light);
-}
-
-.search-icon {
-  color: var(--nav-accent);
-  flex-shrink: 0;
-}
-
-.live-light .search-icon {
-  color: var(--accent);
-}
-
-.search-label {
-  font-size: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--nav-secondary);
-}
-
-.live-light .search-label {
-  color: var(--text-secondary);
-}
-
-.compass-needle {
-  transition: transform 120ms linear;
-}
-
-/* Guiding top stack */
-.guiding-stack {
+.maneuver-stack {
   max-width: 640px;
   width: 100%;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
 
 .maneuver-card {
@@ -508,6 +351,7 @@ const formattedTimer = computed(() => {
   display: flex;
   align-items: center;
   gap: 12px;
+  width: 100%;
   padding: 12px 16px;
   border-radius: var(--radius-panel);
   background: var(--nav-banner);
@@ -522,7 +366,7 @@ const formattedTimer = computed(() => {
   box-shadow: none;
 }
 
-.live-light .maneuver-card {
+.hud-light .maneuver-card {
   background: var(--accent);
   border-color: rgba(255, 255, 255, 0.18);
   color: #ffffff;
@@ -530,8 +374,8 @@ const formattedTimer = computed(() => {
 }
 
 .maneuver-icon {
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   border-radius: var(--radius-control);
   background: rgba(255, 255, 255, 0.14);
   color: #ffffff;
@@ -550,7 +394,7 @@ const formattedTimer = computed(() => {
 }
 
 .maneuver-dist {
-  font-size: 24px;
+  font-size: 28px;
   font-weight: 600;
   line-height: 1.08;
   color: #ffffff;
@@ -563,7 +407,7 @@ const formattedTimer = computed(() => {
   line-height: 1.3;
 }
 
-.hud-square-btn {
+.hud-close {
   width: 40px;
   height: 40px;
   border-radius: var(--radius-control);
@@ -577,13 +421,95 @@ const formattedTimer = computed(() => {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .hud-square-btn:hover {
+  .hud-close:hover {
     background: rgba(255, 255, 255, 0.24);
   }
 }
 
+.roam-bar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-radius: var(--radius-panel);
+  background: var(--nav-card);
+  border: 1px solid var(--nav-border);
+  box-shadow: var(--shadow-hud-dark);
+  transition: background-color 280ms var(--ease), border-color 280ms var(--ease);
+}
+
+.hud-light .roam-bar {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: var(--shadow-hud-light);
+}
+
+.roam-back-btn {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--nav-border);
+  background: var(--nav-raised);
+  color: var(--nav-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hud-light .roam-back-btn {
+  border-color: var(--border);
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.search-trigger {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  border: none;
+  background: transparent;
+  color: var(--nav-text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+
+.hud-light .search-trigger {
+  color: var(--text);
+}
+
+.search-icon {
+  color: var(--nav-accent);
+  flex-shrink: 0;
+}
+
+.hud-light .search-icon {
+  color: var(--accent);
+}
+
+.search-label {
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--nav-secondary);
+}
+
+.hud-light .search-label {
+  color: var(--text-secondary);
+}
+
 .hud-alert {
   pointer-events: auto;
+  max-width: 640px;
+  width: 100%;
+  margin: 0 auto;
   padding: 8px 16px;
   border-radius: var(--radius-control);
   background: var(--nav-warning);
@@ -591,48 +517,6 @@ const formattedTimer = computed(() => {
   font-size: 13px;
   font-weight: 600;
   text-align: center;
-}
-
-.tool-strip {
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.tool-spacer {
-  flex: 1;
-}
-
-.tool-pill {
-  height: 36px;
-  min-width: 36px;
-  padding: 0 12px;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--nav-border);
-  background: var(--nav-card);
-  color: var(--nav-text);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  font-weight: 500;
-  box-shadow: var(--shadow-hud-dark);
-}
-
-.tool-pill.muted {
-  color: var(--nav-muted);
-}
-
-.live-light .tool-pill {
-  background: var(--surface);
-  border-color: var(--border);
-  color: var(--text);
-  box-shadow: var(--shadow-hud-light);
-}
-
-.live-light .tool-pill.muted {
-  color: var(--text-muted);
 }
 
 .status-pills {
@@ -660,7 +544,7 @@ const formattedTimer = computed(() => {
   color: #12110f;
 }
 
-.live-light .status-pill.is-offline {
+.hud-light .status-pill.is-offline {
   background: var(--warning-soft);
   border: 1px solid rgba(154, 99, 17, 0.24);
   color: var(--warning);
@@ -672,14 +556,13 @@ const formattedTimer = computed(() => {
   color: var(--nav-secondary);
 }
 
-.live-light .status-pill.is-sync {
+.hud-light .status-pill.is-sync {
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text-secondary);
 }
 
-/* Bottom HUD */
-.live-bottom {
+.hud-bottom {
   position: absolute;
   left: 0;
   right: 0;
@@ -689,7 +572,7 @@ const formattedTimer = computed(() => {
   pointer-events: none;
 }
 
-.floating-row {
+.hud-floating-row {
   max-width: 640px;
   width: 100%;
   margin: 0 auto 12px;
@@ -697,6 +580,7 @@ const formattedTimer = computed(() => {
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
+  pointer-events: none;
 }
 
 .speed-cluster {
@@ -723,8 +607,8 @@ const formattedTimer = computed(() => {
   flex-shrink: 0;
 }
 
-.speed-gauge {
-  min-width: 56px;
+.current-speed-badge {
+  min-width: 52px;
   height: 48px;
   padding: 0 12px;
   border-radius: var(--radius-card);
@@ -739,26 +623,26 @@ const formattedTimer = computed(() => {
   transition: background-color 220ms var(--ease), border-color 220ms var(--ease), color 220ms var(--ease);
 }
 
-.live-light .speed-gauge {
+.hud-light .current-speed-badge {
   background: var(--surface);
   border-color: var(--border);
   color: var(--text);
   box-shadow: var(--shadow-hud-light);
 }
 
-.speed-gauge.is-over {
+.current-speed-badge.is-over {
   background: var(--nav-speed-over);
   border-color: var(--nav-speed-sign);
   color: #ffffff;
 }
 
-.speed-val {
+.current-speed-val {
   font-size: 18px;
   font-weight: 600;
   line-height: 1;
 }
 
-.speed-unit {
+.current-speed-unit {
   font-size: 11px;
   font-weight: 400;
   line-height: 1.1;
@@ -770,8 +654,8 @@ const formattedTimer = computed(() => {
   min-height: 40px;
   padding: 0 16px;
   border-radius: var(--radius-control);
-  border: 1px solid rgba(79, 179, 132, 0.45);
   background: var(--nav-card);
+  border: 1px solid rgba(79, 179, 132, 0.45);
   color: var(--nav-accent);
   font-size: 13px;
   font-weight: 500;
@@ -782,7 +666,7 @@ const formattedTimer = computed(() => {
   transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 
-.live-light .recenter-pill {
+.hud-light .recenter-pill {
   background: var(--surface);
   border-color: rgba(31, 92, 67, 0.25);
   color: var(--accent);
@@ -793,7 +677,7 @@ const formattedTimer = computed(() => {
   background: var(--nav-raised);
 }
 
-.live-light .recenter-pill:active {
+.hud-light .recenter-pill:active {
   background: var(--surface-raised);
 }
 
@@ -801,62 +685,149 @@ const formattedTimer = computed(() => {
   .recenter-pill:hover {
     background: var(--nav-raised);
   }
-  .live-light .recenter-pill:hover {
+  .hud-light .recenter-pill:hover {
     background: var(--surface-raised);
   }
 }
 
-.dock {
+.hud-panel {
   pointer-events: auto;
   max-width: 640px;
   width: 100%;
   margin: 0 auto;
-  padding: 12px;
+  padding: 12px 16px;
   border-radius: var(--radius-panel);
   background: var(--nav-card);
   border: 1px solid var(--nav-border);
   box-shadow: var(--shadow-hud-dark);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   transition: background-color 280ms var(--ease), border-color 280ms var(--ease);
 }
 
-.live-light .dock {
+.hud-light .hud-panel {
   background: var(--surface);
   border-color: var(--border);
   box-shadow: var(--shadow-hud-light);
+}
+
+.stats-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.stat-val {
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--nav-text);
+}
+
+.hud-light .stat-val {
+  color: var(--text);
+}
+
+.stat-lbl {
+  font-size: 11px;
+  color: var(--nav-muted);
+}
+
+.hud-light .stat-lbl {
+  color: var(--text-muted);
+}
+
+.hud-icon-btn {
+  margin-left: auto;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--nav-border);
+  background: var(--nav-raised);
+  color: var(--nav-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.hud-light .hud-icon-btn {
+  border-color: var(--border);
+  background: var(--surface-raised);
+  color: var(--accent);
+}
+
+.hud-icon-btn.muted {
+  color: var(--nav-muted);
+}
+
+.hud-light .hud-icon-btn.muted {
+  color: var(--text-muted);
 }
 
 .rec-strip {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 6px 10px;
   border-radius: var(--radius-control);
   background: var(--nav-raised);
   border: 1px solid var(--nav-border);
   color: var(--nav-text);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
 }
 
-.live-light .rec-strip {
+.hud-light .rec-strip {
   background: var(--surface-raised);
   border-color: var(--border);
   color: var(--text);
 }
 
-.rec-badge {
+.rec-status-pill {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-chip);
+  background: var(--nav-raised);
+  border: 1px solid var(--nav-border);
   font-size: 12px;
   font-weight: 500;
   color: var(--nav-danger);
 }
 
-.live-light .rec-badge {
+.hud-light .rec-status-pill {
+  background: var(--surface-raised);
+  border-color: var(--border);
+  color: var(--danger);
+}
+
+.rec-status-pill.paused {
+  color: var(--nav-warning);
+}
+
+.hud-light .rec-status-pill.paused {
+  color: var(--warning);
+}
+
+.rec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--nav-danger);
+}
+
+.hud-light .rec-badge {
   color: var(--danger);
 }
 
@@ -864,7 +835,7 @@ const formattedTimer = computed(() => {
   color: var(--nav-warning);
 }
 
-.live-light .rec-badge.paused {
+.hud-light .rec-badge.paused {
   color: var(--warning);
 }
 
@@ -876,7 +847,7 @@ const formattedTimer = computed(() => {
   animation: rec-blink 1.4s ease-in-out infinite;
 }
 
-.rec-badge.paused .rec-dot {
+.paused .rec-dot {
   animation: none;
 }
 
@@ -890,95 +861,21 @@ const formattedTimer = computed(() => {
   }
 }
 
-.rec-sep,
-.guide-sep {
+.rec-sep {
   opacity: 0.45;
 }
 
-.guide-strip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px;
-  color: var(--nav-text);
-  font-size: 13px;
-}
-
-.live-light .guide-strip {
-  color: var(--text);
-}
-
-.guide-stats {
+.controls-row {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
 
-.guide-val {
-  font-weight: 500;
-}
-
-.guide-eta {
-  color: var(--nav-accent);
-  font-weight: 500;
-}
-
-.live-light .guide-eta {
-  color: var(--accent);
-}
-
-.sim-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.sim-chip,
-.sim-launch-chip {
-  height: 28px;
-  padding: 0 8px;
-  border-radius: var(--radius-chip);
-  border: 1px solid var(--nav-border);
-  background: var(--nav-raised);
-  color: var(--nav-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.sim-chip.active {
-  background: var(--nav-accent);
-  border-color: var(--nav-accent);
-  color: var(--nav-bg);
-}
-
-.live-light .sim-chip,
-.live-light .sim-launch-chip {
-  border-color: var(--border);
-  background: var(--surface-raised);
-  color: var(--text-secondary);
-}
-
-.live-light .sim-chip.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
-}
-
-.actions-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.dock-btn {
+.ctrl-btn {
   flex: 1;
   min-width: 0;
-  height: 44px;
+  min-height: 40px;
   padding: 0 12px;
   border-radius: var(--radius-control);
   border: 1px solid var(--nav-border);
@@ -991,65 +888,70 @@ const formattedTimer = computed(() => {
   justify-content: center;
   gap: 8px;
   white-space: nowrap;
-  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 
-.live-light .dock-btn {
+.hud-light .ctrl-btn {
   border-color: var(--border);
   background: var(--surface-raised);
   color: var(--text);
 }
 
-.dock-btn:active {
-  background: var(--nav-active);
-}
-
-.live-light .dock-btn:active {
-  background: var(--surface-active);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .dock-btn:hover {
-    background: var(--nav-active);
-  }
-  .live-light .dock-btn:hover {
-    background: var(--surface-active);
-  }
-}
-
-.dock-rec {
-  background: var(--nav-accent);
-  border-color: var(--nav-accent);
-  color: var(--nav-bg);
-}
-
-.live-light .dock-rec {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
-}
-
-.dock-stop {
-  background: rgba(224, 97, 85, 0.14);
-  border-color: rgba(224, 97, 85, 0.3);
-  color: var(--nav-danger);
-}
-
-.live-light .dock-stop {
-  background: var(--danger-soft);
-  border-color: rgba(184, 50, 39, 0.22);
-  color: var(--danger);
-}
-
-.dock-accent {
+.ctrl-accent {
   background: var(--nav-accent-soft);
   border-color: rgba(79, 179, 132, 0.32);
   color: var(--nav-accent);
 }
 
-.live-light .dock-accent {
-  background: var(--accent-soft);
-  border-color: rgba(31, 92, 67, 0.22);
-  color: var(--accent);
+.hud-light .ctrl-accent {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.ctrl-danger {
+  color: var(--nav-danger);
+  border-color: rgba(224, 97, 85, 0.3);
+}
+
+.hud-light .ctrl-danger {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: rgba(184, 50, 39, 0.22);
+}
+
+.speed-group {
+  display: inline-flex;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--nav-border);
+  overflow: hidden;
+}
+
+.hud-light .speed-group {
+  border-color: var(--border);
+}
+
+.speed-btn {
+  min-width: 40px;
+  height: 40px;
+  border: none;
+  background: var(--nav-raised);
+  color: var(--nav-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.hud-light .speed-btn {
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+}
+
+.speed-btn.active {
+  background: var(--nav-accent);
+  color: var(--nav-bg);
+}
+
+.hud-light .speed-btn.active {
+  background: var(--accent);
+  color: var(--accent-text);
 }
 </style>

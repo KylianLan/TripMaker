@@ -8,10 +8,11 @@ import { extractApiError } from '@/utils/errors'
 
 const POLL_INTERVAL_MS = 25000
 
-const TTL_MS: Record<LiveReportCategory, number> = {
+const TTL_MS: Record<LiveReportCategory, number | null> = {
   slowdown: 30 * 60 * 1000,
   danger: 2 * 60 * 60 * 1000,
   roadworks: 24 * 60 * 60 * 1000,
+  radar: null,
 }
 
 export function useLiveReports() {
@@ -37,7 +38,9 @@ export function useLiveReports() {
     loading.value = true
     try {
       const serverReports = await liveApi.listReports(currentBbox.value)
-      const localOptimistic = reports.value.filter((r) => r.id < 0 && new Date(r.expires_at).getTime() > now)
+      const localOptimistic = reports.value.filter(
+        (r) => r.id < 0 && (r.expires_at === null || new Date(r.expires_at).getTime() > now),
+      )
       reports.value = [...serverReports, ...localOptimistic]
     } catch {
       // Keep last known reports on transient errors
@@ -75,7 +78,7 @@ export function useLiveReports() {
   ): Promise<{ queuedOffline: boolean }> {
     submitting.value = true
     const clientCreatedAt = new Date().toISOString()
-    const cleanNote = note?.trim() || null
+    const cleanNote = category === 'radar' ? null : (note?.trim() || null)
     const payload = {
       category,
       latitude: coords.latitude,
@@ -102,6 +105,7 @@ export function useLiveReports() {
           payload,
         })
         await liveStore.refreshPendingCounts()
+        const ttl = TTL_MS[category]
         reports.value = [
           {
             id: tempId,
@@ -112,7 +116,7 @@ export function useLiveReports() {
             author_name: 'Vous (en attente)',
             is_mine: true,
             created_at: clientCreatedAt,
-            expires_at: new Date(Date.now() + TTL_MS[category]).toISOString(),
+            expires_at: ttl != null ? new Date(Date.now() + ttl).toISOString() : null,
           },
           ...reports.value,
         ]
