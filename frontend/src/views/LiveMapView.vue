@@ -179,6 +179,7 @@ async function startSharedGpsWatch(): Promise<void> {
     (msg) => {
       gpsError.value = msg
     },
+    { activeIntervalMs: 1000, batterySaverIntervalMs: 4000, backgroundIntervalMs: 15000 },
   )
 }
 

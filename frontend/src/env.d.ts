@@ -14,6 +14,7 @@ interface TripMakerAndroidBridge {
   isTtsReady?: () => boolean
   setKeepScreenOn?: (keepOn: boolean) => void
   setSystemBarsDark?: (dark: boolean) => void
+  isPowerSaveMode?: () => boolean
   openUri?: (uri: string) => boolean
   shareFile?: (filename: string, contentBase64: string, mimeType: string) => boolean
   saveToDownloads?: (filename: string, contentBase64: string, mimeType: string) => boolean

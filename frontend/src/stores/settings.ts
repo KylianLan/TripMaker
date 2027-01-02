@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { getCurrentServerOrigin, getServerOverride, probeServerHealth, setServerOverride } from '@/api/client'
-import { setSystemBarsDark } from '@/native/android'
+import { hasSystemPowerSaveDetection, isPowerSaveMode, setSystemBarsDark } from '@/native/android'
 import type { ToastMessage } from '@/types'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
@@ -9,6 +9,7 @@ export type ThemeMode = 'light' | 'dark' | 'system'
 const VOICE_KEY = 'tm_voice_enabled'
 const NOTIF_KEY = 'tm_notifications_enabled'
 const THEME_KEY = 'tm_theme_mode'
+const BATTERY_SAVER_KEY = 'tm_battery_saver_enabled'
 
 function readStoredThemeMode(): ThemeMode {
   try {
@@ -36,6 +37,13 @@ function applyTheme(resolved: 'light' | 'dark'): void {
 export const useSettingsStore = defineStore('settings', () => {
   const voiceEnabled = ref(localStorage.getItem(VOICE_KEY) !== 'false')
   const notificationsEnabled = ref(localStorage.getItem(NOTIF_KEY) !== 'false')
+  const systemPowerSaveSupported = hasSystemPowerSaveDetection()
+  const systemPowerSaveMode = ref<boolean>(systemPowerSaveSupported ? isPowerSaveMode() : false)
+  const batterySaverEnabled = ref<boolean>(
+    systemPowerSaveSupported
+      ? systemPowerSaveMode.value
+      : localStorage.getItem(BATTERY_SAVER_KEY) === 'true',
+  )
   const themeMode = ref<ThemeMode>(readStoredThemeMode())
   const mediaQuery =
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -103,6 +111,33 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
+  function setBatterySaverEnabled(enabled: boolean): void {
+    batterySaverEnabled.value = enabled
+    try {
+      localStorage.setItem(BATTERY_SAVER_KEY, enabled ? 'true' : 'false')
+    } catch {
+      // ignore
+    }
+  }
+
+  if (typeof window !== 'undefined' && systemPowerSaveSupported) {
+    window.addEventListener('tripmaker:powersave', (event) => {
+      const detail = (event as CustomEvent<{ enabled?: boolean }>).detail
+      const next = typeof detail?.enabled === 'boolean' ? detail.enabled : isPowerSaveMode()
+      systemPowerSaveMode.value = next
+      setBatterySaverEnabled(next)
+    })
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        const current = isPowerSaveMode()
+        if (current !== systemPowerSaveMode.value) {
+          systemPowerSaveMode.value = current
+          setBatterySaverEnabled(current)
+        }
+      }
+    })
+  }
+
   function updateServerUrl(url: string): void {
     setServerOverride(url)
     serverOverride.value = getServerOverride()
@@ -131,6 +166,8 @@ export const useSettingsStore = defineStore('settings', () => {
   return {
     voiceEnabled,
     notificationsEnabled,
+    batterySaverEnabled,
+    systemPowerSaveSupported,
     themeMode,
     resolvedTheme,
     isDarkTheme,
@@ -141,6 +178,7 @@ export const useSettingsStore = defineStore('settings', () => {
     setThemeMode,
     setVoiceEnabled,
     setNotificationsEnabled,
+    setBatterySaverEnabled,
     updateServerUrl,
     testServer,
     notify,

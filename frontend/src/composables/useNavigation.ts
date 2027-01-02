@@ -564,6 +564,7 @@ export function useNavigation(options?: UseNavigationOptions) {
       (msg) => {
         gpsError.value = msg
       },
+      { activeIntervalMs: 1000, batterySaverIntervalMs: 4000, backgroundIntervalMs: 15000 },
     )
   }
 

@@ -1,14 +1,23 @@
 import { ref } from 'vue'
+import { useSettingsStore } from '@/stores/settings'
 import type { Coordinates } from '@/types'
 import { isAndroid, isIOS, isTauri } from '@/utils/platform'
 
+export interface GpsWatchOptions {
+  activeIntervalMs?: number
+  batterySaverIntervalMs?: number
+  backgroundIntervalMs?: number
+}
+
 export function useGps() {
+  const settings = useSettingsStore()
   const position = ref<Coordinates | null>(null)
   const error = ref<string | null>(null)
   const loading = ref(false)
 
   let webWatchId: number | null = null
   let tauriWatchId: number | null = null
+  let visibilityListener: (() => void) | null = null
 
   function mapGeoError(err: unknown): string {
     if (err && typeof err === 'object' && 'code' in err) {
@@ -94,20 +103,45 @@ export function useGps() {
   async function watchPosition(
     onUpdate: (coords: Coordinates) => void,
     onError?: (message: string) => void,
-    minIntervalMs = 3000,
+    options: GpsWatchOptions = {},
   ): Promise<void> {
     await clearWatch()
     error.value = null
+
+    const activeIntervalMs = options.activeIntervalMs ?? 3000
+    const batterySaverIntervalMs = options.batterySaverIntervalMs ?? 4000
+    const backgroundIntervalMs = options.backgroundIntervalMs ?? 15000
+    const maxAgeMs = Math.min(activeIntervalMs, 1000)
+
     let lastEmitAt = 0
+
+    function getEffectiveIntervalMs(): number {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return backgroundIntervalMs
+      }
+      if (settings.batterySaverEnabled) {
+        return batterySaverIntervalMs
+      }
+      return activeIntervalMs
+    }
 
     function emitPosition(coords: Coordinates): void {
       const now = Date.now()
-      if (lastEmitAt !== 0 && now - lastEmitAt < minIntervalMs) {
+      if (lastEmitAt !== 0 && now - lastEmitAt < getEffectiveIntervalMs()) {
         return
       }
       lastEmitAt = now
       position.value = coords
       onUpdate(coords)
+    }
+
+    if (typeof document !== 'undefined') {
+      visibilityListener = () => {
+        if (document.visibilityState === 'visible') {
+          lastEmitAt = 0
+        }
+      }
+      document.addEventListener('visibilitychange', visibilityListener)
     }
 
     if (isTauri() && (isAndroid() || isIOS())) {
@@ -121,7 +155,7 @@ export function useGps() {
         }
         const geo = await import('@tauri-apps/plugin-geolocation')
         tauriWatchId = await geo.watchPosition(
-          { enableHighAccuracy: true, timeout: 10000, maximumAge: 3000 },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: maxAgeMs },
           (pos, err) => {
             if (err) {
               const msg = mapGeoError(err)
@@ -170,11 +204,15 @@ export function useGps() {
         error.value = msg
         onError?.(msg)
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 3000 },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: maxAgeMs },
     )
   }
 
   async function clearWatch(): Promise<void> {
+    if (visibilityListener && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', visibilityListener)
+      visibilityListener = null
+    }
     if (webWatchId !== null && 'geolocation' in navigator) {
       navigator.geolocation.clearWatch(webWatchId)
       webWatchId = null

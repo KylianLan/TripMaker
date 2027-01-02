@@ -23,7 +23,7 @@ class MainActivity : TauriActivity() {
     override fun onWebViewCreate(webView: WebView) {
         super.onWebViewCreate(webView)
         webView.overScrollMode = View.OVER_SCROLL_NEVER
-        val newBridge = TripMakerBridge(this)
+        val newBridge = TripMakerBridge(this, webView)
         bridge = newBridge
         webView.settings.javaScriptEnabled = true
         webView.addJavascriptInterface(newBridge, "TripMakerAndroid")

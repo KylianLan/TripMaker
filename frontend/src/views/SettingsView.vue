@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import {
+  BatteryCharging,
   Bell,
   CheckCircle2,
   Eye,
@@ -196,6 +197,26 @@ async function toggleNotifications(): Promise<void> {
           :model-value="settings.notificationsEnabled"
           aria-label="Notifications téléphone"
           @update:model-value="toggleNotifications"
+        />
+      </div>
+      <div class="setting-row">
+        <div class="setting-left">
+          <BatteryCharging :size="18" :stroke-width="1.5" class="setting-icon" />
+          <div>
+            <div class="row-title">Économie de batterie</div>
+            <div class="row-sub">
+              {{
+                settings.systemPowerSaveSupported
+                  ? 'Synchronisé avec le mode économie d’énergie Android (GPS toutes les 4 s)'
+                  : 'Réduit le rafraîchissement GPS à 4 s en navigation et sur la carte live'
+              }}
+            </div>
+          </div>
+        </div>
+        <ToggleSwitch
+          :model-value="settings.batterySaverEnabled"
+          aria-label="Économie de batterie"
+          @update:model-value="settings.setBatterySaverEnabled($event)"
         />
       </div>
     </section>

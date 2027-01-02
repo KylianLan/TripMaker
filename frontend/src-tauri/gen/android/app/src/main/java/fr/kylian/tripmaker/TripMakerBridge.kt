@@ -2,26 +2,36 @@ package fr.kylian.tripmaker
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.PowerManager
 import android.provider.MediaStore
 import android.speech.tts.TextToSpeech
 import android.util.Base64
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
 
-class TripMakerBridge(private val activity: Activity) : TextToSpeech.OnInitListener {
+class TripMakerBridge(
+    private val activity: Activity,
+    private val webView: WebView,
+) : TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     @Volatile
     private var ttsReady: Boolean = false
+    private var powerSaveReceiver: BroadcastReceiver? = null
 
     init {
         activity.runOnUiThread {
@@ -30,6 +40,30 @@ class TripMakerBridge(private val activity: Activity) : TextToSpeech.OnInitListe
             } catch (_: Exception) {
                 ttsReady = false
             }
+        }
+        try {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent?.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) {
+                        val enabled = isPowerSaveMode()
+                        activity.runOnUiThread {
+                            webView.evaluateJavascript(
+                                "window.dispatchEvent(new CustomEvent('tripmaker:powersave', { detail: { enabled: $enabled } }))",
+                                null,
+                            )
+                        }
+                    }
+                }
+            }
+            ContextCompat.registerReceiver(
+                activity.applicationContext,
+                receiver,
+                IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            powerSaveReceiver = receiver
+        } catch (_: Exception) {
+            powerSaveReceiver = null
         }
     }
 
@@ -47,6 +81,14 @@ class TripMakerBridge(private val activity: Activity) : TextToSpeech.OnInitListe
     }
 
     fun shutdown() {
+        powerSaveReceiver?.let { receiver ->
+            try {
+                activity.applicationContext.unregisterReceiver(receiver)
+            } catch (_: Exception) {
+                // ignore
+            }
+        }
+        powerSaveReceiver = null
         try {
             tts?.stop()
             tts?.shutdown()
@@ -54,6 +96,16 @@ class TripMakerBridge(private val activity: Activity) : TextToSpeech.OnInitListe
             // ignore
         }
         ttsReady = false
+    }
+
+    @JavascriptInterface
+    fun isPowerSaveMode(): Boolean {
+        return try {
+            val pm = activity.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            pm?.isPowerSaveMode == true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     @JavascriptInterface

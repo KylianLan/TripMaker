@@ -103,6 +103,24 @@ export function setSystemBarsDark(dark: boolean): void {
   }
 }
 
+export function hasSystemPowerSaveDetection(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.TripMakerAndroid?.isPowerSaveMode === 'function'
+  )
+}
+
+export function isPowerSaveMode(): boolean {
+  if (window.TripMakerAndroid?.isPowerSaveMode) {
+    try {
+      return window.TripMakerAndroid.isPowerSaveMode()
+    } catch {
+      return false
+    }
+  }
+  return false
+}
+
 export async function openUri(uri: string): Promise<boolean> {
   if (window.TripMakerAndroid?.openUri) {
     try {
